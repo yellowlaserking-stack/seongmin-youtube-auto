@@ -1,0 +1,319 @@
+"""장편(20~30분) 건강검진 영상 렌더러.
+
+대본(JSON) -> 의사·간호사 두 AI 진행자 대화 + 영화풍 화면 + 자막 + 음성 -> MP4
+사용: python src/render.py queue/xxx.json out.mp4
+"""
+import sys, os, json, asyncio, subprocess, wave, random
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
+import edge_tts
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+A = os.path.join(ROOT, 'assets')
+FONT_DIR = os.environ.get('FONT_DIR', os.path.join(ROOT, '.fonts/package/dist/public/static'))
+W, H, FPS = 1920, 1080, 24
+BAR = 110  # 영화 레터박스 높이
+GAP = 0.30
+NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130, 230, 210)
+
+SPK = {
+    'D': {'name': 'AI 의사', 'img': 'doctor.png', 'voice': 'ko-KR-InJoonNeural', 'pitch': '-6Hz', 'rate': '+0%', 'color': (60, 140, 220)},
+    'N': {'name': 'AI 간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
+}
+
+def font(w, s): return ImageFont.truetype(os.path.join(FONT_DIR, f'Pretendard-{w}.otf'), s)
+def sh(c): subprocess.run(c, shell=True, check=True)
+def dur(p):
+    return float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p]).decode().strip())
+
+# ---------- 음성 ----------
+async def _tts(text, spk, out, sem):
+    async with sem:
+        if os.path.exists(out) and os.path.getsize(out) > 1000: return
+        s = SPK[spk]
+        for i in range(6):
+            try:
+                c = edge_tts.Communicate(text, s['voice'], rate=s['rate'], pitch=s['pitch'], proxy=os.environ.get('HTTPS_PROXY'))
+                await c.save(out); return
+            except Exception as e:
+                print('tts retry', i, e, flush=True); await asyncio.sleep(3 + i * 3)
+        raise RuntimeError('tts failed: ' + text[:30])
+
+async def tts_all(jobs):
+    sem = asyncio.Semaphore(6)
+    await asyncio.gather(*[_tts(t, s, o, sem) for t, s, o in jobs])
+
+# ---------- 그림 ----------
+def wrap(d, text, f, maxw):
+    lines, cur = [], ''
+    for word in text.split(' '):
+        t = (cur + ' ' + word).strip()
+        if d.textlength(t, font=f) <= maxw: cur = t
+        else:
+            if cur: lines.append(cur)
+            cur = word
+    if cur: lines.append(cur)
+    return lines
+
+def grade(im):
+    """영화풍 색보정 + 비네팅"""
+    im = im.convert('RGB')
+    im = ImageEnhance.Contrast(im).enhance(1.08)
+    im = ImageEnhance.Color(im).enhance(0.92)
+    a = np.asarray(im).astype(np.float32) / 255
+    lum = a.mean(axis=2, keepdims=True)
+    teal = np.array([0.0, 0.05, 0.08]); warm = np.array([0.06, 0.02, -0.03])
+    a = a + (1 - lum) * teal * 0.6 + lum * warm * 0.6
+    h, w = a.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2)
+    a = a * (1 - 0.35 * np.clip(r - 0.55, 0, 1)[..., None])
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+
+BGW, BGH = 2112, 1188  # 10% 크게 그려서 천천히 움직이게
+
+def make_bg(src, zoom=1.0, cx=0.5, cy=0.5, blur=0, dark=0.0):
+    im = Image.open(os.path.join(A, src)).convert('RGB')
+    iw, ih = im.size
+    tw, th = iw / zoom, ih / zoom
+    tw = min(tw, th * BGW / BGH); th = tw * BGH / BGW
+    x0 = min(max(0, cx * iw - tw / 2), iw - tw); y0 = min(max(0, cy * ih - th / 2), ih - th)
+    im = im.crop((int(x0), int(y0), int(x0 + tw), int(y0 + th))).resize((BGW, BGH), Image.LANCZOS)
+    if blur: im = im.filter(ImageFilter.GaussianBlur(blur))
+    im = grade(im)
+    if dark: im = ImageEnhance.Brightness(im).enhance(1 - dark)
+    return im
+
+def letterbox(d):
+    d.rectangle((0, 0, W, BAR), fill=(0, 0, 0, 255))
+    d.rectangle((0, H - BAR, W, H), fill=(0, 0, 0, 255))
+
+def badge(d):
+    f = font('SemiBold', 26)
+    t = 'AI 가상 진행자'
+    w = d.textlength(t, font=f)
+    d.rounded_rectangle((40, BAR + 24, 40 + w + 62, BAR + 72), 24, fill=(0, 0, 0, 130))
+    d.ellipse((56, BAR + 42, 68, BAR + 54), fill=(80, 220, 160, 255))
+    d.text((78, BAR + 32), t, font=f, fill=WHITE)
+    f2 = font('Bold', 26); t2 = '안산 성민의원 건강 채널'
+    w2 = d.textlength(t2, font=f2)
+    d.rounded_rectangle((W - 40 - w2 - 40, BAR + 24, W - 40, BAR + 72), 24, fill=(*NAVY, 210))
+    d.text((W - 40 - w2 - 20, BAR + 32), t2, font=f2, fill=WHITE)
+
+def chapter_tag(d, ch_no, ch_title):
+    f = font('SemiBold', 24)
+    t = f'CHAPTER {ch_no}  ·  {ch_title}'
+    d.text((44, BAR + 86), t, font=f, fill=(230, 240, 250, 230))
+
+def card(im, title, bullets):
+    x0, y0, x1 = 1120, BAR + 130, 1860
+    d0 = ImageDraw.Draw(im)
+    ft, fb = font('ExtraBold', 50), font('SemiBold', 36)
+    tl = wrap(d0, title, ft, x1 - x0 - 100)
+    bl = [wrap(d0, b, fb, x1 - x0 - 150) for b in bullets]
+    h = 60 + len(tl) * 62 + 36 + sum(len(b) * 48 + 20 for b in bl) + 40
+    y1 = y0 + h
+    s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(s).rounded_rectangle((x0 + 8, y0 + 14, x1 + 8, y1 + 14), 30, fill=(0, 0, 0, 90))
+    im.alpha_composite(s.filter(ImageFilter.GaussianBlur(16)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((x0, y0, x1, y1), 30, fill=(255, 255, 255, 232))
+    d.rounded_rectangle((x0, y0, x0 + 14, y1), 7, fill=(*TEAL, 255))
+    y = y0 + 50
+    for l in tl:
+        d.text((x0 + 54, y), l, font=ft, fill=NAVY); y += 62
+    y += 10
+    d.line((x0 + 54, y, x0 + 170, y), fill=(*TEAL, 255), width=5); y += 30
+    for b in bl:
+        d.ellipse((x0 + 58, y + 16, x0 + 72, y + 30), fill=(*TEAL, 255))
+        for l in b:
+            d.text((x0 + 92, y), l, font=fb, fill=(40, 40, 50)); y += 48
+        y += 20
+
+def subtitle(im, spk, text):
+    d = ImageDraw.Draw(im)
+    f = font('Bold', 44)
+    lines = wrap(d, text, f, 1500)
+    lh = 60
+    bh = len(lines) * lh + 34
+    y1 = H - BAR - 26; y0 = y1 - bh
+    d.rounded_rectangle((150, y0, W - 150, y1), 22, fill=(8, 14, 26, 205))
+    s = SPK[spk]
+    fn = font('ExtraBold', 30)
+    nw = d.textlength(s['name'], font=fn)
+    d.rounded_rectangle((180, y0 - 26, 180 + nw + 40, y0 + 20), 18, fill=(*s['color'], 255))
+    d.text((200, y0 - 20), s['name'], font=fn, fill=WHITE)
+    y = y0 + 20
+    for l in lines:
+        w = d.textlength(l, font=f)
+        d.text(((W - w) / 2, y), l, font=f, fill=WHITE); y += lh
+
+def centered(d, t, f, y, fill=WHITE):
+    w = d.textlength(t, font=f); d.text(((W - w) / 2, y), t, font=f, fill=fill)
+
+def title_overlay(v):
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    g = Image.new('RGBA', (W, H), (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+    for y in range(H):
+        gd.line((0, y, W, y), fill=(5, 10, 20, int(60 + 150 * (y / H))))
+    im.alpha_composite(g)
+    d = ImageDraw.Draw(im); letterbox(d); badge(d)
+    centered(d, '안산 성민의원 건강검진 시리즈', font('Bold', 40), 300, MINT)
+    y = 380
+    for l in wrap(d, v['title'], font('Black', 88), 1600):
+        centered(d, l, font('Black', 88), y); y += 108
+    y += 20
+    for l in wrap(d, v['sub'], font('SemiBold', 44), 1500):
+        centered(d, l, font('SemiBold', 44), y, (225, 235, 245)); y += 60
+    return im
+
+def chapter_overlay(no, t, bullets):
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 120))
+    d = ImageDraw.Draw(im); letterbox(d); badge(d)
+    centered(d, f'CHAPTER {no}', font('Bold', 44), 370, MINT)
+    centered(d, t, font('Black', 84), 440)
+    d.line((W / 2 - 80, 560, W / 2 + 80, 560), fill=MINT, width=6)
+    y = 600
+    for b in bullets[:3]:
+        centered(d, '· ' + b, font('Medium', 38), y, (220, 232, 245)); y += 54
+    return im
+
+def outro_overlay():
+    im = Image.new('RGBA', (W, H), (*NAVY, 225))
+    d = ImageDraw.Draw(im); letterbox(d)
+    centered(d, '안산 성민의원', font('Black', 80), 280)
+    centered(d, '경기도 안산시 단원구 중앙대로 457, 2~4층 (안산역 앞)', font('SemiBold', 42), 410, (220, 235, 250))
+    centered(d, '전화 031-493-7572', font('SemiBold', 42), 476, (220, 235, 250))
+    centered(d, '구독하시면 다음 검진 이야기도 받아보실 수 있습니다', font('SemiBold', 42), 580, MINT)
+    f3 = font('Regular', 32)
+    centered(d, '이 영상의 진행자(의사·간호사)는 AI로 만든 가상 인물이며, 실존 인물과 관계없습니다.', f3, 760, (190, 205, 225))
+    centered(d, '일반적인 건강 정보이며 개인의 진단이나 치료를 대신하지 않습니다.', f3, 806, (190, 205, 225))
+    return im
+
+def thumbnail(v, path):
+    bg = make_bg('nurse.png', 1.0).resize((1280, 720), Image.LANCZOS).convert('RGBA')
+    dc = make_bg('doctor.png', 1.25, 0.33, 0.35).resize((1280, 720), Image.LANCZOS).convert('RGBA')
+    im = Image.new('RGBA', (1280, 720))
+    im.alpha_composite(dc.crop((0, 0, 640, 720)), (0, 0))
+    im.alpha_composite(bg.crop((0, 0, 640, 720)), (640, 0))
+    d = ImageDraw.Draw(im)
+    g = Image.new('RGBA', (1280, 720), (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+    for y in range(720): gd.line((0, y, 1280, y), fill=(0, 0, 0, int(max(0, (y - 260)) / 460 * 230)))
+    im.alpha_composite(g); d = ImageDraw.Draw(im)
+    t = v.get('thumb') or v['title']
+    f = font('Black', 78)
+    lines = wrap(d, t, f, 1180)[:2]
+    y = 690 - len(lines) * 92
+    for l in lines:
+        for dx, dy in [(-3, 0), (3, 0), (0, -3), (0, 3)]:
+            d.text((50 + dx, y + dy), l, font=f, fill=(0, 0, 0))
+        d.text((50, y), l, font=f, fill=(255, 235, 90)); y += 92
+    d.rounded_rectangle((40, 30, 300, 84), 26, fill=(0, 0, 0, 150))
+    d.text((62, 38), 'AI 가상 진행자', font=font('Bold', 32), fill=WHITE)
+    im.convert('RGB').save(path, quality=90)
+
+# ---------- 음악 ----------
+def music(path, total):
+    sr = 22050; n = int(total * sr); out = np.zeros(n, dtype=np.float32)
+    chords = [[220.0, 261.63, 329.63], [174.61, 220.0, 261.63], [196.0, 246.94, 293.66], [164.81, 207.65, 246.94]]
+    seg = 6.0
+    for i in range(int(total / seg) + 1):
+        s, e = int(i * seg * sr), min(n, int((i + 1) * seg * sr + sr))
+        if s >= n: break
+        tt = np.arange(e - s) / sr
+        env = np.minimum(1, tt / 2) * np.minimum(1, np.maximum(0, seg + 1 - tt) / 2)
+        for fq in chords[i % 4]:
+            out[s:e] += (env * (np.sin(2 * np.pi * fq * tt) + 0.25 * np.sin(2 * np.pi * fq * 0.5 * tt)) / 6).astype(np.float32)
+    t = np.arange(n) / sr
+    out *= np.minimum(1, np.minimum(t / 3, (total - t) / 4)).astype(np.float32)
+    out = out / (np.abs(out).max() + 1e-9) * 0.9
+    with wave.open(path, 'w') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((out * 32767).astype(np.int16).tobytes())
+
+# ---------- 조립 ----------
+def build(v, out, wd):
+    os.makedirs(wd, exist_ok=True)
+    # 1) 대사 목록
+    items = []  # (kind, chapter_idx, spk, text, mp3)
+    k = 0
+    for ci, ch in enumerate(v['chapters']):
+        items.append(('chapter', ci, None, None, None))
+        for spk, text in ch['lines']:
+            items.append(('line', ci, spk, text, f'{wd}/a{k:04d}.mp3')); k += 1
+    asyncio.run(tts_all([(t, s, m) for kind, _, s, t, m in items if kind == 'line']))
+    print('tts done', k, flush=True)
+
+    # 2) 배경 이미지(카메라 컷): 화자별 와이드/클로즈업
+    bgs = {
+        'city': make_bg('city.png', 1.0, dark=0.15),
+        'city_blur': make_bg('city.png', 1.1, blur=6, dark=0.35),
+        'D0': make_bg('doctor.png', 1.0, 0.5, 0.40), 'D1': make_bg('doctor.png', 1.3, 0.32, 0.28),
+        'N0': make_bg('nurse.png', 1.0, 0.5, 0.40), 'N1': make_bg('nurse.png', 1.3, 0.30, 0.28),
+    }
+    for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')
+    bgl, ovl = [], []
+    def add(bgname, ovpng, d):
+        bgl.extend([f"file 'bg_{bgname}.png'", f'duration {d:.3f}'])
+        ovl.extend([f"file '{ovpng}'", f'duration {d:.3f}'])
+
+    INTRO, CH, OUTRO = 6.0, 4.0, 8.0
+    title_overlay(v).save(f'{wd}/o_title.png'); add('city', 'o_title.png', INTRO)
+    audio = [('sil', INTRO)]
+    last_spk, shot = None, 0
+    t_now = INTRO; ch_times = []
+    for idx, (kind, ci, spk, text, mp) in enumerate(items):
+        ch = v['chapters'][ci]
+        if kind == 'chapter':
+            chapter_overlay(ci + 1, ch['t'], ch.get('b', [])).save(f'{wd}/o_ch{ci:02d}.png')
+            ch_times.append((t_now, ch['t'])); t_now += CH
+            add('city_blur', f'o_ch{ci:02d}.png', CH); audio.append(('sil', CH)); continue
+        d = dur(mp) + GAP
+        if spk != last_spk: shot = 0
+        else: shot = (shot + 1) % 4
+        cam = f"{spk}{1 if shot in (1, 2) else 0}"
+        last_spk = spk
+        im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im); letterbox(dr); badge(dr); chapter_tag(dr, ci + 1, ch['t'])
+        card(im, ch.get('ct', ch['t']), ch.get('b', []))
+        subtitle(im, spk, text)
+        name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
+        add(cam, name, d); audio.append((mp, d)); t_now += d
+    outro_overlay().save(f'{wd}/o_out.png'); add('city_blur', 'o_out.png', OUTRO); audio.append(('sil', OUTRO))
+    # concat 마지막 줄 반복 규칙
+    bgl.append(bgl[-2]); ovl.append(ovl[-2])
+    open(f'{wd}/bg.txt', 'w').write('\n'.join(bgl) + '\n')
+    open(f'{wd}/ov.txt', 'w').write('\n'.join(ovl) + '\n')
+    total = sum(d for _, d in audio)
+
+    # 3) 음성 트랙 (정확한 길이로 패딩)
+    parts = []
+    for i, (src, d) in enumerate(audio):
+        p = f'{wd}/w{i:04d}.wav'
+        if src == 'sil':
+            sh(f'ffmpeg -y -loglevel error -f lavfi -i anullsrc=r=24000:cl=mono -t {d:.3f} {p}')
+        else:
+            sh(f'ffmpeg -y -loglevel error -i {src} -af apad -t {d:.3f} -ar 24000 -ac 1 {p}')
+        parts.append(f"file 'w{i:04d}.wav'")
+    open(f'{wd}/al.txt', 'w').write('\n'.join(parts) + '\n')
+    sh(f'ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/al.txt -c pcm_s16le {wd}/voice.wav')
+    music(f'{wd}/music.wav', total)
+
+    # 4) 합성: 배경 천천히 이동 + 자막/카드 오버레이
+    flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin(t/11)':y='54+48*sin(t/7)',setsar=1[b];"
+           f"[1:v]fps={FPS},format=rgba[o];[b][o]overlay=0:0:format=auto,"
+           f"noise=alls=4:allf=t,format=yuv420p[vv];"
+           f"[2:a]loudnorm=I=-16:TP=-1.5[va];[3:a]volume=0.06[ma];[va][ma]amix=inputs=2:duration=first:normalize=0[aa]")
+    preset = os.environ.get('X264_PRESET', 'veryfast')
+    sh(f"ffmpeg -y -loglevel error -stats -f concat -safe 0 -i {wd}/bg.txt -f concat -safe 0 -i {wd}/ov.txt "
+       f"-i {wd}/voice.wav -i {wd}/music.wav -filter_complex \"{flt}\" -map '[vv]' -map '[aa]' "
+       f"-t {total:.2f} -c:v libx264 -preset {preset} -crf 23 -r {FPS} -g {FPS * 4} -c:a aac -b:a 128k -movflags +faststart '{out}'")
+    thumbnail(v, os.path.splitext(out)[0] + '.jpg')
+    print('done', round(total / 60, 1), 'min ->', out, flush=True)
+    lines = ['0:00 시작'] + [f'{int(t // 60)}:{int(t % 60):02d} {name}' for t, name in ch_times]
+    return total, '\n'.join(lines)
+
+if __name__ == '__main__':
+    v = json.load(open(sys.argv[1], encoding='utf-8'))
+    out = sys.argv[2]
+    wd = sys.argv[3] if len(sys.argv) > 3 else '/tmp/work_' + v['id']
+    build(v, out, wd)
