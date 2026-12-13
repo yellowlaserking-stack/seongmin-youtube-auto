@@ -1,15 +1,23 @@
 """YouTube Data API v3 업로드 (refresh token 사용, 외부 라이브러리 없이 requests만).
 
-환경변수: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, (선택) YT_PRIVACY=public|unlisted|private
+환경변수: YT_CLIENT_ID, YT_CLIENT_SECRET, (YT_REFRESH_TOKEN 또는 auth/refresh_token.enc), (선택) YT_PRIVACY=public|unlisted|private
 """
 import os, json, sys, time
 import requests
+
+def refresh_token():
+    rt = os.environ.get('YT_REFRESH_TOKEN')
+    if rt: return rt
+    enc = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'auth', 'refresh_token.enc')
+    import subprocess
+    return subprocess.run(['openssl', 'enc', '-d', '-aes-256-cbc', '-pbkdf2', '-pass', 'env:YT_CLIENT_SECRET', '-in', enc],
+                          check=True, capture_output=True).stdout.decode().strip()
 
 def access_token():
     r = requests.post('https://oauth2.googleapis.com/token', data={
         'client_id': os.environ['YT_CLIENT_ID'],
         'client_secret': os.environ['YT_CLIENT_SECRET'],
-        'refresh_token': os.environ['YT_REFRESH_TOKEN'],
+        'refresh_token': refresh_token(),
         'grant_type': 'refresh_token'}, timeout=60)
     r.raise_for_status()
     return r.json()['access_token']

@@ -1,0 +1,47 @@
+name: 유튜브 채널 연결 (최초 1회)
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'Google 동의 후 받은 code (주소창 http://localhost/?code=... 전체도 가능)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: code -> refresh token (암호화해서 저장)
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          CODE_IN: ${{ github.event.inputs.code }}
+        run: |
+          pip install -q requests
+          python - <<'PY'
+          import os, urllib.parse, requests, subprocess
+          s = os.environ['CODE_IN'].strip()
+          code = urllib.parse.parse_qs(urllib.parse.urlparse(s).query).get('code', [s])[0]
+          r = requests.post('https://oauth2.googleapis.com/token', data={'code': code,
+              'client_id': os.environ['YT_CLIENT_ID'], 'client_secret': os.environ['YT_CLIENT_SECRET'],
+              'redirect_uri': 'http://localhost', 'grant_type': 'authorization_code'}, timeout=60)
+          if r.status_code != 200:
+              print('실패:', r.status_code, r.json().get('error'), r.json().get('error_description')); raise SystemExit(1)
+          j = r.json(); rt = j.get('refresh_token')
+          if not rt: print('refresh_token 없음 (동의 화면을 다시 열어야 함)'); raise SystemExit(1)
+          tok = j['access_token']
+          ch = requests.get('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
+                            headers={'Authorization': f'Bearer {tok}'}, timeout=60).json()
+          for it in ch.get('items', []): print('연결된 채널:', it['id'], it['snippet']['title'])
+          os.makedirs('auth', exist_ok=True)
+          subprocess.run(['openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-salt', '-pass', 'env:YT_CLIENT_SECRET',
+                          '-out', 'auth/refresh_token.enc'], input=rt.encode(), check=True)
+          PY
+      - name: 저장
+        run: |
+          git config user.name "seongmin-bot"; git config user.email "seongmin-bot@users.noreply.github.com"
+          git add auth/refresh_token.enc && git commit -m "유튜브 채널 연결" && git pull --rebase -q && git push

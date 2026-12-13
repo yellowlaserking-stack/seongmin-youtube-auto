@@ -12,7 +12,7 @@
 - 카테고리: 교육(27)
 
 ## 설정값 (Settings → Secrets and variables → Actions)
-- Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`
+- Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (refresh token 은 "유튜브 채널 연결" 워크플로가 암호화해 auth/ 에 저장)
 - Variables: `MAX_PER_DAY` (하루 편수), `YT_PRIVACY` (public/unlisted/private), `UPLOAD_MODE` (hold=감사 전 보관만, api=업로드)
 
 ## 주의

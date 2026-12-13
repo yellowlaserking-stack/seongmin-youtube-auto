@@ -251,10 +251,9 @@ def build(v, out, wd):
         'N0': make_bg('nurse.png', 1.0, 0.5, 0.40), 'N1': make_bg('nurse.png', 1.3, 0.30, 0.28),
     }
     for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')
-    bgl, ovl = [], []
+    entries = []
     def add(bgname, ovpng, d):
-        bgl.extend([f"file 'bg_{bgname}.png'", f'duration {d:.3f}'])
-        ovl.extend([f"file '{ovpng}'", f'duration {d:.3f}'])
+        entries.append((bgname, ovpng, d))
 
     INTRO, CH, OUTRO = 6.0, 4.0, 8.0
     title_overlay(v).save(f'{wd}/o_title.png'); add('city', 'o_title.png', INTRO)
@@ -279,10 +278,6 @@ def build(v, out, wd):
         name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
         add(cam, name, d); audio.append((mp, d)); t_now += d
     outro_overlay().save(f'{wd}/o_out.png'); add('city_blur', 'o_out.png', OUTRO); audio.append(('sil', OUTRO))
-    # concat 마지막 줄 반복 규칙
-    bgl.append(bgl[-2]); ovl.append(ovl[-2])
-    open(f'{wd}/bg.txt', 'w').write('\n'.join(bgl) + '\n')
-    open(f'{wd}/ov.txt', 'w').write('\n'.join(ovl) + '\n')
     total = sum(d for _, d in audio)
 
     # 3) 음성 트랙 (정확한 길이로 패딩)
@@ -298,15 +293,36 @@ def build(v, out, wd):
     sh(f'ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/al.txt -c pcm_s16le {wd}/voice.wav')
     music(f'{wd}/music.wav', total)
 
-    # 4) 합성: 배경 천천히 이동 + 자막/카드 오버레이
-    flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin(t/11)':y='54+48*sin(t/7)',setsar=1[b];"
-           f"[1:v]fps={FPS},format=rgba[o];[b][o]overlay=0:0:format=auto,"
-           f"noise=alls=4:allf=t,format=yuv420p[vv];"
-           f"[2:a]loudnorm=I=-16:TP=-1.5[va];[3:a]volume=0.06[ma];[va][ma]amix=inputs=2:duration=first:normalize=0[aa]")
+    # 4) 합성: 약 2분 단위 조각으로 나눠 렌더(클라우드에서 긴 작업이 끊기지 않게) -> 이어붙이기
+    chunks, cur, acc = [], [], 0.0
+    for e in entries:
+        cur.append(e); acc += e[2]
+        if acc >= 120: chunks.append(cur); cur, acc = [], 0.0
+    if cur: chunks.append(cur)
     preset = os.environ.get('X264_PRESET', 'veryfast')
-    sh(f"ffmpeg -y -loglevel error -stats -f concat -safe 0 -i {wd}/bg.txt -f concat -safe 0 -i {wd}/ov.txt "
-       f"-i {wd}/voice.wav -i {wd}/music.wav -filter_complex \"{flt}\" -map '[vv]' -map '[aa]' "
-       f"-t {total:.2f} -c:v libx264 -preset {preset} -crf 23 -r {FPS} -g {FPS * 4} -c:a aac -b:a 128k -movflags +faststart '{out}'")
+    t0 = 0.0; parts = []
+    for ci, ch in enumerate(chunks):
+        t1 = t0 + sum(e[2] for e in ch)
+        nfr = round(t1 * FPS) - round(t0 * FPS)
+        bgl, ovl = [], []
+        for bgname, ovpng, d in ch:
+            bgl += [f"file 'bg_{bgname}.png'", f'duration {d:.3f}']
+            ovl += [f"file '{ovpng}'", f'duration {d:.3f}']
+        bgl += bgl[-2:-1]; ovl += ovl[-2:-1]
+        open(f'{wd}/bg{ci:02d}.txt', 'w').write('\n'.join(bgl) + '\n')
+        open(f'{wd}/ov{ci:02d}.txt', 'w').write('\n'.join(ovl) + '\n')
+        flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin((t+{t0:.3f})/11)':y='54+48*sin((t+{t0:.3f})/7)',setsar=1[b];"
+               f"[1:v]fps={FPS},format=rgba[o];[b][o]overlay=0:0:format=auto,format=yuv420p[vv]")
+        part = f'{wd}/part{ci:02d}.mp4'
+        sh(f"ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/bg{ci:02d}.txt -f concat -safe 0 -i {wd}/ov{ci:02d}.txt "
+           f"-filter_complex \"{flt}\" -map '[vv]' -frames:v {nfr} -c:v libx264 -preset {preset} -crf 23 -r {FPS} -g {FPS * 4} '{part}'")
+        parts.append(f"file '{part}'")
+        print(f'video {ci + 1}/{len(chunks)}', flush=True)
+        t0 = t1
+    open(f'{wd}/parts.txt', 'w').write('\n'.join(parts) + '\n')
+    afl = "[1:a]loudnorm=I=-16:TP=-1.5[va];[2:a]volume=0.06[ma];[va][ma]amix=inputs=2:duration=first:normalize=0,apad[aa]"
+    sh(f"ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/parts.txt -i {wd}/voice.wav -i {wd}/music.wav "
+       f"-filter_complex \"{afl}\" -map 0:v -map '[aa]' -c:v copy -c:a aac -b:a 128k -t {total:.2f} -movflags +faststart '{out}'")
     thumbnail(v, os.path.splitext(out)[0] + '.jpg')
     print('done', round(total / 60, 1), 'min ->', out, flush=True)
     lines = ['0:00 시작'] + [f'{int(t // 60)}:{int(t % 60):02d} {name}' for t, name in ch_times]
