@@ -3,11 +3,42 @@
 FAL_KEY 환경변수가 있을 때만 동작한다. 없거나 실패하면 None 을 돌려주고,
 render.py 는 원래의 움직이는 배경을 그대로 쓴다.
 """
-import os, subprocess
+import os, json, subprocess, datetime
 from concurrent.futures import ThreadPoolExecutor
 
 MODEL = os.environ.get('LIPSYNC_MODEL', 'fal-ai/sync-lipsync/v2/pro')
 WORKERS = int(os.environ.get('LIPSYNC_WORKERS', '6'))
+
+
+# 하루 립싱크 총 길이(초) 상한. 월 예산에 맞춰 조절 (기본 30초 ≈ 하루 인트로 1편)
+SEC_PER_DAY = float(os.environ.get('LIPSYNC_SEC_PER_DAY', '30'))
+USAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lipsync_usage.json')
+
+
+def _today():
+    return (datetime.datetime.utcnow() + datetime.timedelta(hours=9)).strftime('%Y-%m-%d')
+
+
+def _load():
+    try: return json.load(open(USAGE))
+    except Exception: return {}
+
+
+def within_budget(jobs):
+    """오늘 남은 예산 안에 드는 장면만 앞에서부터 고름."""
+    left = SEC_PER_DAY - _load().get(_today(), 0)
+    out = []
+    for j in jobs:
+        if j[2] <= left: out.append(j); left -= j[2]
+        else: break
+    return out
+
+
+def record(sec):
+    u = _load(); t = _today()
+    u = {k: v for k, v in u.items() if k >= (datetime.date.fromisoformat(t) - datetime.timedelta(days=40)).isoformat()}
+    u[t] = round(u.get(t, 0) + sec, 1)
+    json.dump(u, open(USAGE, 'w'), indent=1, sort_keys=True)
 
 
 def enabled():

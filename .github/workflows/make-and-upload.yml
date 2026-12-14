@@ -44,6 +44,7 @@ jobs:
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'hold' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
+          LIPSYNC_SEC_PER_DAY: ${{ vars.LIPSYNC_SEC_PER_DAY || '30' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
         run: python src/run_next.py
       - name: 결과 기록 (queue -> done)
@@ -51,7 +52,7 @@ jobs:
         run: |
           git config user.name "seongmin-bot"
           git config user.email "seongmin-bot@users.noreply.github.com"
-          git add -A queue done held
+          touch lipsync_usage.json && git add -A queue done held lipsync_usage.json
           git diff --cached --quiet || (git commit -m "업로드 기록 $(TZ=Asia/Seoul date +%F_%H%M)" && git pull --rebase -q && git push)
       - name: 실패 시 영상 보관
         if: failure()

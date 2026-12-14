@@ -498,7 +498,8 @@ def build(v, out, wd):
     music(f'{wd}/music.wav', total)
 
     # 3-2) 핵심 장면 립싱크: 얼굴이 크게 나오는 인트로·챕터 첫 대사만 입모양을 실제 발음에 맞춤
-    if lipsync.enabled() and ls_jobs:
+    ls_jobs = lipsync.within_budget(ls_jobs) if lipsync.enabled() else []
+    if ls_jobs:
         lrng = random.Random(v['id'] + '-ls'); jobs = []
         for ei, cam, d in ls_jobs:
             ip = lrng.randrange(0, int((63.5 - d) * 2)) / 2
@@ -510,6 +511,7 @@ def build(v, out, wd):
         for (ei, cam, d), r in zip(ls_jobs, res):
             if r:
                 bn, ov, dd = entries[ei]; entries[ei] = (f'LS{ei:04d}', ov, dd); ok += 1
+        lipsync.record(sum(d for (_, _, d), r in zip(ls_jobs, res) if r))
         print(f'lipsync {ok}/{len(ls_jobs)} 장면, {sum(d for _, _, d in ls_jobs):.0f}초', flush=True)
 
     # 4) 합성: 약 2분 단위 조각으로 나눠 렌더(클라우드에서 긴 작업이 끊기지 않게) -> 이어붙이기
