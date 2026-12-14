@@ -53,6 +53,7 @@ NURSES = [
     ('nurse4.png', 'ko-KR-SunHiNeural', '+0%'),
     ('nurse5.png', 'ko-KR-SunHiNeural', '-3%'),
     ('nurse6.png', 'en-US-EmmaMultilingualNeural', '-5%'),
+    ('nurse7.png', 'ko-KR-SunHiNeural', '-3%'),
 ]
 def set_cast(v):
     docs = [d for d in DOCTORS if os.path.exists(os.path.join(A, d[0]))]
