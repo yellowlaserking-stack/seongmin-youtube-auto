@@ -19,7 +19,47 @@ NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130,
 SPK = {
     'D': {'name': 'AI 의사', 'img': 'doctor.png', 'voice': 'en-AU-WilliamMultilingualNeural', 'pitch': '+0Hz', 'rate': '-3%', 'color': (60, 140, 220)},
     'N': {'name': 'AI 간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
+    'P': {'name': '사례 속 환자 (AI)', 'img': None, 'voice': 'ko-KR-HyunsuMultilingualNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (200, 150, 60)},
 }
+
+# 영상 포맷: 대본 JSON 의 "format" 값. (라벨, 강조색, 챕터 이름)
+FORMATS = {
+    'talk':      ('의사·간호사 대담', (0, 150, 140), 'CHAPTER'),
+    'qa':        ('무엇이든 물어보세요 Q&A', (225, 120, 40), 'QUESTION'),
+    'drama':     ('진료실 이야기 · 사례 드라마', (150, 90, 200), 'SCENE'),
+    'myth':      ('오해와 진실', (210, 60, 70), 'MYTH'),
+    'checklist': ('검진 체크리스트', (40, 140, 70), 'STEP'),
+    'lab':       ('결과지 읽기 실습', (40, 110, 200), 'PART'),
+    'lecture':   ('의사의 원포인트 강의', (18, 52, 96), 'LESSON'),
+}
+# 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 AI 가상 인물.
+DOCTORS = [
+    ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-3%'),
+    ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-3%'),
+    ('doctor3.png', 'ko-KR-InJoonNeural', '+0%'),
+    ('doctor4.png', 'en-US-BrianMultilingualNeural', '-3%'),
+]
+NURSES = [
+    ('nurse.png',  'ko-KR-SunHiNeural', '+0%'),
+    ('nurse2.png', 'en-US-AvaMultilingualNeural', '-2%'),
+    ('nurse3.png', 'en-US-EmmaMultilingualNeural', '-2%'),
+    ('nurse4.png', 'ko-KR-SunHiNeural', '+4%'),
+]
+def set_cast(v):
+    docs = [d for d in DOCTORS if os.path.exists(os.path.join(A, d[0]))]
+    nurs = [n for n in NURSES if os.path.exists(os.path.join(A, n[0]))]
+    seed = v.get('cast')
+    if seed is None:
+        seed = sum(int(c) for c in v['id'] if c.isdigit()) + len(v['id'])
+    d, n = docs[seed % len(docs)], nurs[(seed // len(docs) + seed) % len(nurs)]
+    SPK['D'].update(img=d[0], voice=d[1], rate=d[2]); SPK['N'].update(img=n[0], voice=n[1], rate=n[2])
+    print('cast', d, n, flush=True)
+
+FMT = FORMATS['talk']
+def set_format(v):
+    global FMT, TEAL
+    FMT = FORMATS.get(v.get('format', 'talk'), FORMATS['talk'])
+    TEAL = FMT[1]
 
 def font(w, s): return ImageFont.truetype(os.path.join(FONT_DIR, f'Pretendard-{w}.otf'), s)
 def sh(c): subprocess.run(c, shell=True, check=True)
@@ -102,8 +142,58 @@ def badge(d):
 
 def chapter_tag(d, ch_no, ch_title):
     f = font('SemiBold', 24)
-    t = f'CHAPTER {ch_no}  ·  {ch_title}'
+    t = f'{FMT[2]} {ch_no}  ·  {ch_title}'
     d.text((44, BAR + 86), t, font=f, fill=(230, 240, 250, 230))
+
+def card_extra(im, ch):
+    """포맷별 카드: q(질문), myth([오해, 진실]), check(체크리스트), table([[항목, 수치, 기준]])"""
+    x0, y0, x1 = 1120, BAR + 130, 1860
+    d0 = ImageDraw.Draw(im)
+    fb = font('SemiBold', 36); fs = font('SemiBold', 32)
+    rows = []  # (kind, payload)
+    if ch.get('q'):
+        rows.append(('q', wrap(d0, ch['q'], font('Bold', 40), x1 - x0 - 150)))
+    if ch.get('myth'):
+        rows.append(('mx', wrap(d0, ch['myth'][0], fb, x1 - x0 - 160)))
+        rows.append(('mo', wrap(d0, ch['myth'][1], fb, x1 - x0 - 160)))
+    if ch.get('check'):
+        for c in ch['check']: rows.append(('ck', wrap(d0, c, fb, x1 - x0 - 160)))
+    if ch.get('table'):
+        rows.append(('th', ['항목', '수치', '기준']))
+        for r in ch['table']: rows.append(('tr', [str(x) for x in r[:3]]))
+    if not rows: return False
+    def rh(k, p): return 64 if k in ('th', 'tr') else len(p) * (52 if k == 'q' else 48) + 26
+    h = 50 + sum(rh(k, p) for k, p in rows) + 40
+    y1 = y0 + h
+    s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(s).rounded_rectangle((x0 + 8, y0 + 14, x1 + 8, y1 + 14), 30, fill=(0, 0, 0, 90))
+    im.alpha_composite(s.filter(ImageFilter.GaussianBlur(16)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((x0, y0, x1, y1), 30, fill=(255, 255, 255, 236))
+    d.rounded_rectangle((x0, y0, x0 + 14, y1), 7, fill=(*TEAL, 255))
+    y = y0 + 44
+    for k, p in rows:
+        if k == 'q':
+            d.text((x0 + 44, y - 8), 'Q.', font=font('Black', 56), fill=(*TEAL, 255))
+            for l in p: d.text((x0 + 120, y), l, font=font('Bold', 40), fill=NAVY); y += 52
+        elif k in ('mx', 'mo'):
+            col = (210, 60, 70) if k == 'mx' else (40, 150, 90)
+            d.rounded_rectangle((x0 + 44, y + 2, x0 + 120, y + 44), 12, fill=(*col, 255))
+            d.text((x0 + 56, y + 4), '오해' if k == 'mx' else '진실', font=font('Bold', 28), fill=WHITE)
+            for l in p: d.text((x0 + 136, y), l, font=fb, fill=(40, 40, 50)); y += 48
+        elif k == 'ck':
+            d.rounded_rectangle((x0 + 50, y + 6, x0 + 86, y + 42), 6, outline=(*TEAL, 255), width=4)
+            d.line((x0 + 56, y + 24, x0 + 66, y + 36, x0 + 84, y + 8), fill=(*TEAL, 255), width=5)
+            for l in p: d.text((x0 + 106, y), l, font=fb, fill=(40, 40, 50)); y += 48
+        else:
+            xs = (x0 + 44, x0 + 360, x0 + 520)
+            f = font('Bold', 30) if k == 'th' else fs
+            if k == 'th': d.rectangle((x0 + 30, y - 6, x1 - 20, y + 46), fill=(*TEAL, 40))
+            for xx, t in zip(xs, p): d.text((xx, y), t, font=f, fill=NAVY if k == 'th' else (40, 40, 50))
+            y += 38; d.line((x0 + 30, y + 14, x1 - 20, y + 14), fill=(210, 215, 225), width=2); y += 26 - 38 + 38
+            continue
+        y += 26
+    return True
 
 def card(im, title, bullets):
     x0, y0, x1 = 1120, BAR + 130, 1860
@@ -158,7 +248,7 @@ def title_overlay(v):
         gd.line((0, y, W, y), fill=(5, 10, 20, int(60 + 150 * (y / H))))
     im.alpha_composite(g)
     d = ImageDraw.Draw(im); letterbox(d); badge(d)
-    centered(d, '안산 성민의원 건강검진 시리즈', font('Bold', 40), 300, MINT)
+    centered(d, '안산 성민의원  ·  ' + FMT[0], font('Bold', 40), 300, MINT)
     y = 380
     for l in wrap(d, v['title'], font('Black', 88), 1600):
         centered(d, l, font('Black', 88), y); y += 108
@@ -170,7 +260,7 @@ def title_overlay(v):
 def chapter_overlay(no, t, bullets):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 120))
     d = ImageDraw.Draw(im); letterbox(d); badge(d)
-    centered(d, f'CHAPTER {no}', font('Bold', 44), 370, MINT)
+    centered(d, f'{FMT[2]} {no}', font('Bold', 44), 370, MINT)
     centered(d, t, font('Black', 84), 440)
     d.line((W / 2 - 80, 560, W / 2 + 80, 560), fill=MINT, width=6)
     y = 600
@@ -191,8 +281,8 @@ def outro_overlay():
     return im
 
 def thumbnail(v, path):
-    bg = make_bg('nurse.png', 1.0).resize((1280, 720), Image.LANCZOS).convert('RGBA')
-    dc = make_bg('doctor.png', 1.25, 0.33, 0.35).resize((1280, 720), Image.LANCZOS).convert('RGBA')
+    bg = make_bg(SPK['N']['img'], 1.0).resize((1280, 720), Image.LANCZOS).convert('RGBA')
+    dc = make_bg(SPK['D']['img'], 1.25, 0.33, 0.35).resize((1280, 720), Image.LANCZOS).convert('RGBA')
     im = Image.new('RGBA', (1280, 720))
     im.alpha_composite(dc.crop((0, 0, 640, 720)), (0, 0))
     im.alpha_composite(bg.crop((0, 0, 640, 720)), (640, 0))
@@ -210,6 +300,9 @@ def thumbnail(v, path):
         d.text((50, y), l, font=f, fill=(255, 235, 90)); y += 92
     d.rounded_rectangle((40, 30, 300, 84), 26, fill=(0, 0, 0, 150))
     d.text((62, 38), 'AI 가상 진행자', font=font('Bold', 32), fill=WHITE)
+    fl = font('Bold', 32); lw = d.textlength(FMT[0], font=fl)
+    d.rounded_rectangle((1240 - lw - 44, 30, 1240, 84), 26, fill=(*TEAL, 235))
+    d.text((1240 - lw - 22, 38), FMT[0], font=fl, fill=WHITE)
     im.convert('RGB').save(path, quality=90)
 
 # ---------- 음악 ----------
@@ -233,6 +326,7 @@ def music(path, total):
 # ---------- 조립 ----------
 def build(v, out, wd):
     os.makedirs(wd, exist_ok=True)
+    set_format(v); set_cast(v)
     # 1) 대사 목록
     items = []  # (kind, chapter_idx, spk, text, mp3)
     k = 0
@@ -247,8 +341,9 @@ def build(v, out, wd):
     bgs = {
         'city': make_bg('city.png', 1.0, dark=0.15),
         'city_blur': make_bg('city.png', 1.1, blur=6, dark=0.35),
-        'D0': make_bg('doctor.png', 1.0, 0.5, 0.40), 'D1': make_bg('doctor.png', 1.3, 0.32, 0.28),
-        'N0': make_bg('nurse.png', 1.0, 0.5, 0.40), 'N1': make_bg('nurse.png', 1.3, 0.30, 0.28),
+        'D0': make_bg(SPK['D']['img'], 1.0, 0.5, 0.40), 'D1': make_bg(SPK['D']['img'], 1.3, 0.32, 0.28),
+        'N0': make_bg(SPK['N']['img'], 1.0, 0.5, 0.40), 'N1': make_bg(SPK['N']['img'], 1.3, 0.30, 0.28),
+        'P0': make_bg('city.png', 1.2, 0.5, 0.5, blur=2, dark=0.25), 'P1': make_bg('city.png', 1.5, 0.35, 0.45, blur=3, dark=0.3),
     }
     for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')
     entries = []
@@ -273,7 +368,7 @@ def build(v, out, wd):
         last_spk = spk
         im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im); letterbox(dr); badge(dr); chapter_tag(dr, ci + 1, ch['t'])
-        card(im, ch.get('ct', ch['t']), ch.get('b', []))
+        if not card_extra(im, ch): card(im, ch.get('ct', ch['t']), ch.get('b', []))
         subtitle(im, spk, text)
         name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
         add(cam, name, d); audio.append((mp, d)); t_now += d
