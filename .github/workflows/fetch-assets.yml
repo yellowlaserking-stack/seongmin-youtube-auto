@@ -22,7 +22,7 @@ jobs:
           for it in $ITEMS; do
             name="${it%%=*}"; url="${it#*=}"
             case "$name" in *[!a-zA-Z0-9_.-]*|"") echo "bad name"; exit 1;; esac
-            case "$url" in https://www.figma.com/api/mcp/asset/*) ;; *) echo "bad url"; exit 1;; esac
+            case "$url" in https://www.figma.com/api/mcp/asset/*|https://blobs.figma.com/*) ;; *) echo "bad url"; exit 1;; esac
             curl -sf -L -o "assets/$name" "$url"
             file "assets/$name"
           done
