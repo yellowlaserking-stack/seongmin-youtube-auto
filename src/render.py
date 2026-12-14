@@ -13,7 +13,7 @@ A = os.path.join(ROOT, 'assets')
 FONT_DIR = os.environ.get('FONT_DIR', os.path.join(ROOT, '.fonts/package/dist/public/static'))
 W, H, FPS = 1920, 1080, 24
 BAR = 110  # 영화 레터박스 높이
-GAP = 0.30
+GAP = 0.45
 NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130, 230, 210)
 
 SPK = {
@@ -34,16 +34,16 @@ FORMATS = {
 }
 # 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 AI 가상 인물.
 DOCTORS = [
-    ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-3%'),
-    ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-3%'),
-    ('doctor3.png', 'en-US-AvaMultilingualNeural', '-3%'),  # 여성 의사
-    ('doctor4.png', 'en-US-BrianMultilingualNeural', '-3%'),
+    ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-6%'),
+    ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-6%'),
+    ('doctor3.png', 'en-US-AvaMultilingualNeural', '-6%'),  # 여성 의사
+    ('doctor4.png', 'en-US-BrianMultilingualNeural', '-7%'),
 ]
 NURSES = [
-    ('nurse.png',  'ko-KR-SunHiNeural', '+0%'),
-    ('nurse2.png', 'en-US-AvaMultilingualNeural', '-2%'),
-    ('nurse3.png', 'en-US-EmmaMultilingualNeural', '-2%'),
-    ('nurse4.png', 'ko-KR-SunHiNeural', '+4%'),
+    ('nurse.png',  'ko-KR-SunHiNeural', '-3%'),
+    ('nurse2.png', 'en-US-AvaMultilingualNeural', '-5%'),
+    ('nurse3.png', 'en-US-EmmaMultilingualNeural', '-5%'),
+    ('nurse4.png', 'ko-KR-SunHiNeural', '+0%'),
 ]
 def set_cast(v):
     docs = [d for d in DOCTORS if os.path.exists(os.path.join(A, d[0]))]
@@ -354,7 +354,7 @@ def build(v, out, wd):
     def add(bgname, ovpng, d):
         entries.append((bgname, ovpng, d))
 
-    INTRO, CH, OUTRO = 6.0, 4.0, 8.0
+    INTRO, CH, OUTRO = 8.0, 6.0, 10.0
     title_overlay(v).save(f'{wd}/o_title.png'); add('city', 'o_title.png', INTRO)
     audio = [('sil', INTRO)]
     last_spk, shot = None, 0
