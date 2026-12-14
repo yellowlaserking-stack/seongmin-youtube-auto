@@ -17,9 +17,9 @@ GAP = 0.45
 NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130, 230, 210)
 
 SPK = {
-    'D': {'name': 'AI 의사', 'img': 'doctor.png', 'voice': 'en-AU-WilliamMultilingualNeural', 'pitch': '+0Hz', 'rate': '-3%', 'color': (60, 140, 220)},
-    'N': {'name': 'AI 간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
-    'P': {'name': '사례 속 환자 (AI)', 'img': None, 'voice': 'ko-KR-HyunsuMultilingualNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (200, 150, 60)},
+    'D': {'name': '의사', 'img': 'doctor.png', 'voice': 'en-AU-WilliamMultilingualNeural', 'pitch': '+0Hz', 'rate': '-3%', 'color': (60, 140, 220)},
+    'N': {'name': '간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
+    'P': {'name': '사례 속 환자', 'img': None, 'voice': 'ko-KR-HyunsuMultilingualNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (200, 150, 60)},
 }
 
 # 영상 포맷: 대본 JSON 의 "format" 값. (라벨, 강조색, 챕터 이름)
@@ -32,7 +32,7 @@ FORMATS = {
     'lab':       ('결과지 읽기 실습', (40, 110, 200), 'PART'),
     'lecture':   ('의사의 원포인트 강의', (18, 52, 96), 'LESSON'),
 }
-# 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 AI 가상 인물.
+# 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 가상 인물(업로드 때 합성 콘텐츠로 표시).
 DOCTORS = [
     ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-6%'),
     ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-6%'),
@@ -133,12 +133,6 @@ def letterbox(d):
     d.rectangle((0, H - BAR, W, H), fill=(0, 0, 0, 255))
 
 def badge(d):
-    f = font('SemiBold', 26)
-    t = 'AI 가상 진행자'
-    w = d.textlength(t, font=f)
-    d.rounded_rectangle((40, BAR + 24, 40 + w + 62, BAR + 72), 24, fill=(0, 0, 0, 130))
-    d.ellipse((56, BAR + 42, 68, BAR + 54), fill=(80, 220, 160, 255))
-    d.text((78, BAR + 32), t, font=f, fill=WHITE)
     f2 = font('Bold', 26); t2 = '안산 성민의원 건강 채널'
     w2 = d.textlength(t2, font=f2)
     d.rounded_rectangle((W - 40 - w2 - 40, BAR + 24, W - 40, BAR + 72), 24, fill=(*NAVY, 210))
@@ -280,7 +274,6 @@ def outro_overlay():
     centered(d, '전화 031-493-7572', font('SemiBold', 42), 476, (220, 235, 250))
     centered(d, '구독하시면 다음 검진 이야기도 받아보실 수 있습니다', font('SemiBold', 42), 580, MINT)
     f3 = font('Regular', 32)
-    centered(d, '이 영상의 진행자(의사·간호사)는 AI로 만든 가상 인물이며, 실존 인물과 관계없습니다.', f3, 760, (190, 205, 225))
     centered(d, '일반적인 건강 정보이며 개인의 진단이나 치료를 대신하지 않습니다.', f3, 806, (190, 205, 225))
     return im
 
@@ -302,8 +295,6 @@ def thumbnail(v, path):
         for dx, dy in [(-3, 0), (3, 0), (0, -3), (0, 3)]:
             d.text((50 + dx, y + dy), l, font=f, fill=(0, 0, 0))
         d.text((50, y), l, font=f, fill=(255, 235, 90)); y += 92
-    d.rounded_rectangle((40, 30, 300, 84), 26, fill=(0, 0, 0, 150))
-    d.text((62, 38), 'AI 가상 진행자', font=font('Bold', 32), fill=WHITE)
     fl = font('Bold', 32); lw = d.textlength(FMT[0], font=fl)
     d.rounded_rectangle((1240 - lw - 44, 30, 1240, 84), 26, fill=(*TEAL, 235))
     d.text((1240 - lw - 22, 38), FMT[0], font=fl, fill=WHITE)
