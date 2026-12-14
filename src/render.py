@@ -36,7 +36,7 @@ FORMATS = {
 DOCTORS = [
     ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-3%'),
     ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-3%'),
-    ('doctor3.png', 'ko-KR-InJoonNeural', '+0%'),
+    ('doctor3.png', 'en-US-AvaMultilingualNeural', '-3%'),  # 여성 의사
     ('doctor4.png', 'en-US-BrianMultilingualNeural', '-3%'),
 ]
 NURSES = [
@@ -51,7 +51,11 @@ def set_cast(v):
     seed = v.get('cast')
     if seed is None:
         seed = sum(int(c) for c in v['id'] if c.isdigit()) + len(v['id'])
-    d, n = docs[seed % len(docs)], nurs[(seed // len(docs) + seed) % len(nurs)]
+    d = docs[seed % len(docs)]
+    ni = (seed // len(docs) + seed) % len(nurs)
+    for k in range(len(nurs)):  # 의사와 같은 목소리는 피함
+        n = nurs[(ni + k) % len(nurs)]
+        if n[1] != d[1]: break
     SPK['D'].update(img=d[0], voice=d[1], rate=d[2]); SPK['N'].update(img=n[0], voice=n[1], rate=n[2])
     print('cast', d, n, flush=True)
 
