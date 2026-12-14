@@ -74,6 +74,7 @@ if MODE == 'api':
     do_upload(v, out, jpg, name)
 else:
     tag = 'held-' + v['id']
+    subprocess.run(['gh', 'release', 'delete', tag, '-y', '--cleanup-tag'], capture_output=True)  # 다시 만든 경우 옛 영상 교체
     gh('release', 'create', tag, out, jpg, '--title', v['title'][:100], '--notes', '감사 통과 전 보관 영상 (자동 업로드 대기)')
     v.update({'release_tag': tag, 'made_kst': datetime.datetime.now(KST).isoformat(timespec='seconds')})
     save(v, 'held', name)
