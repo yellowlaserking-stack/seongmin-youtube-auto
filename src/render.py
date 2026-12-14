@@ -343,6 +343,24 @@ def build(v, out, wd):
         'P0': make_bg('city.png', 1.2, 0.5, 0.5, blur=2, dark=0.25), 'P1': make_bg('city.png', 1.5, 0.35, 0.45, blur=3, dark=0.3),
     }
     for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')
+    # 배경 클립(64초): 진행자 움직임 영상(assets/이름.mp4)이 있으면 그것을, 없으면 정지 사진을 씀
+    cams = {'D0': (SPK['D']['img'], 1.0, 0.5, 0.40), 'D1': (SPK['D']['img'], 1.3, 0.32, 0.28),
+            'N0': (SPK['N']['img'], 1.0, 0.5, 0.40), 'N1': (SPK['N']['img'], 1.3, 0.30, 0.28)}
+    enc = f'-c:v libx264 -preset veryfast -crf 20 -r {FPS} -g 12 -pix_fmt yuv420p -an'
+    for kname in bgs:
+        clip = f'{wd}/bgc_{kname}.mp4'
+        cam = cams.get(kname)
+        mv = os.path.join(A, os.path.splitext(cam[0])[0] + '.mp4') if cam else None
+        if mv and os.path.exists(mv):
+            _, zoom, cx, cy = cam; cy = cy * 0.7  # 영상은 16:9라 머리가 잘리지 않게 위쪽으로
+            vw, vh = [int(x) for x in subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', mv]).decode().strip().split(',')[:2]]
+            tw = vw / zoom; th = vh / zoom; tw = min(tw, th * BGW / BGH); th = tw * BGH / BGW
+            x0 = min(max(0, cx * vw - tw / 2), vw - tw); y0 = min(max(0, cy * vh - th / 2), vh - th)
+            sh(f"ffmpeg -y -loglevel error -i '{mv}' -filter_complex \"[0:v]fps={FPS},split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[pp]\" -map '[pp]' {enc} {wd}/pp_{kname}.mp4")
+            sh(f"ffmpeg -y -loglevel error -stream_loop 8 -i {wd}/pp_{kname}.mp4 -vf \"crop={int(tw)}:{int(th)}:{int(x0)}:{int(y0)},scale={BGW}:{BGH}:flags=lanczos,eq=contrast=1.08:saturation=0.92,vignette=PI/5\" -t 64 {enc} {clip}")
+        else:
+            sh(f"ffmpeg -y -loglevel error -loop 1 -framerate {FPS} -i {wd}/bg_{kname}.png -t 64 {enc} -tune stillimage {clip}")
+    rng = random.Random(v['id'])
     entries = []
     def add(bgname, ovpng, d):
         entries.append((bgname, ovpng, d))
@@ -398,9 +416,14 @@ def build(v, out, wd):
         nfr = round(t1 * FPS) - round(t0 * FPS)
         bgl, ovl = [], []
         for bgname, ovpng, d in ch:
-            bgl += [f"file 'bg_{bgname}.png'", f'duration {d:.3f}']
+            left = d
+            while left > 1e-6:
+                seg = min(left, 60.0)
+                ip = rng.randrange(0, int((63.5 - seg) * 2)) / 2 if seg < 63 else 0
+                bgl += [f"file 'bgc_{bgname}.mp4'", f'inpoint {ip:.3f}', f'outpoint {ip + seg:.3f}']
+                left -= seg
             ovl += [f"file '{ovpng}'", f'duration {d:.3f}']
-        bgl += bgl[-2:-1]; ovl += ovl[-2:-1]
+        ovl += ovl[-2:-1]
         open(f'{wd}/bg{ci:02d}.txt', 'w').write('\n'.join(bgl) + '\n')
         open(f'{wd}/ov{ci:02d}.txt', 'w').write('\n'.join(ovl) + '\n')
         flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin((t+{t0:.3f})/11)':y='54+48*sin((t+{t0:.3f})/7)',setsar=1[b];"
