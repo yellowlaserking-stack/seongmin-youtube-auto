@@ -1,3 +1,4 @@
 .fonts
 __pycache__/
 *.mp4
+!assets/*.mp4
