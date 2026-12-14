@@ -1,0 +1,23 @@
+name: fal.ai 연결 확인
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 키 모양·인증 확인 (키 값은 출력하지 않음)
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+        run: |
+          K="$FAL_KEY"
+          echo "길이: ${#K}"
+          case "$K" in *:*) echo "형식: id:secret (정상)";; *) echo "형식: 콜론 없음 (일부만 복사됐을 수 있음)";; esac
+          case "$K" in *" "*) echo "주의: 공백 포함";; esac
+          echo "--- storage 인증"
+          curl -s -o /tmp/b1 -w "HTTP %{http_code}\n" -X POST "https://rest.fal.ai/storage/auth/token?storage_type=fal-cdn-v3" -H "Authorization: Key $K" -H "Content-Type: application/json" -d '{}'
+          head -c 400 /tmp/b1; echo
+          echo "--- 대기열 상태 조회 (비용 없음)"
+          curl -s -o /tmp/b2 -w "HTTP %{http_code}\n" "https://queue.fal.run/fal-ai/sync-lipsync/requests/00000000-0000-0000-0000-000000000000/status" -H "Authorization: Key $K"
+          head -c 400 /tmp/b2; echo
