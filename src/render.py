@@ -17,7 +17,7 @@ GAP = 0.30
 NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130, 230, 210)
 
 SPK = {
-    'D': {'name': 'AI 의사', 'img': 'doctor.png', 'voice': 'ko-KR-InJoonNeural', 'pitch': '-6Hz', 'rate': '+0%', 'color': (60, 140, 220)},
+    'D': {'name': 'AI 의사', 'img': 'doctor.png', 'voice': 'en-AU-WilliamMultilingualNeural', 'pitch': '+0Hz', 'rate': '-3%', 'color': (60, 140, 220)},
     'N': {'name': 'AI 간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
 }
 
