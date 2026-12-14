@@ -1,0 +1,24 @@
+name: 업로드 테스트 (1분 비공개 영상)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q edge-tts numpy pillow requests
+          mkdir -p .fonts && cd .fonts && npm pack pretendard@1.3.9 -q && tar xzf pretendard-1.3.9.tgz
+      - env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_PRIVACY: private
+        run: |
+          python src/render.py tools/test_sample.json /tmp/T001.mp4 /tmp/wT
+          python src/upload.py tools/test_sample.json /tmp/T001.mp4 /tmp/T001.jpg
