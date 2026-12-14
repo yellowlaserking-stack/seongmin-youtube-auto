@@ -9,6 +9,9 @@ on:
       dry_run:
         description: '1이면 영상만 만들고 업로드는 안 함'
         default: '0'
+      upload_mode:
+        description: 'hold(보관만) 또는 api(바로 업로드). 비우면 기본값'
+        default: ''
 
 permissions:
   contents: write
@@ -38,7 +41,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY || 'public' }}
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '10' }}
-          UPLOAD_MODE: ${{ vars.UPLOAD_MODE || 'hold' }}
+          UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'hold' }}
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
         run: python src/run_next.py
