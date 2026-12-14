@@ -31,6 +31,13 @@ FORMATS = {
     'checklist': ('검진 체크리스트', (40, 140, 70), 'STEP'),
     'lab':       ('결과지 읽기 실습', (40, 110, 200), 'PART'),
     'lecture':   ('의사의 원포인트 강의', (18, 52, 96), 'LESSON'),
+    'process':   ('검사 과정 따라가기', (0, 120, 175), 'STEP'),
+    'honest':    ('의사의 솔직한 이야기', (90, 70, 60), 'POINT'),
+    'signs':     ('놓치면 안 되는 신호', (200, 70, 40), 'SIGN'),
+    'interview': ('전문의 인터뷰', (60, 80, 140), 'PART'),
+    'ranking':   ('가성비 검사 순위', (200, 140, 20), 'RANK'),
+    'mistakes':  ('흔한 실수 카운트다운', (190, 50, 110), 'MISTAKE'),
+    'musthave':  ('꼭 받아야 할 검사', (30, 130, 110), 'NO.'),
 }
 # 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 가상 인물(업로드 때 합성 콘텐츠로 표시).
 DOCTORS = [
@@ -146,7 +153,10 @@ def chapter_tag(d, ch_no, ch_title):
     d.text((44, BAR + 86), t, font=f, fill=(230, 240, 250, 230))
 
 def card_extra(im, ch):
-    """포맷별 카드: q(질문), myth([오해, 진실]), check(체크리스트), table([[항목, 수치, 기준]])"""
+    """포맷별 카드: q(질문), myth([오해, 진실]), check(체크리스트), table([[항목, 수치, 기준]]),
+    num(큰 번호 '3위' 등 + ct 제목 + b), flow(전체 단계 목록, now=현재 단계 번호)"""
+    if ch.get('flow'): return flow_card(im, ch)
+    if ch.get('num'): return num_card(im, ch)
     x0, y0, x1 = 1120, BAR + 130, 1860
     d0 = ImageDraw.Draw(im)
     fb = font('SemiBold', 36); fs = font('SemiBold', 32)
@@ -195,12 +205,70 @@ def card_extra(im, ch):
         y += 26
     return True
 
+def _panel(im, x0, y0, x1, y1):
+    s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(s).rounded_rectangle((x0 + 8, y0 + 14, x1 + 8, y1 + 14), 30, fill=(0, 0, 0, 90))
+    im.alpha_composite(s.filter(ImageFilter.GaussianBlur(16)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((x0, y0, x1, y1), 30, fill=(255, 255, 255, 236))
+    d.rounded_rectangle((x0, y0, x0 + 14, y1), 7, fill=(*TEAL, 255))
+    return d
+
+def flow_card(im, ch):
+    """검사 과정 타임라인: 지난 단계는 체크, 현재 단계는 강조, 다음 단계는 흐리게"""
+    steps, now = ch['flow'], ch.get('now', 0)
+    x0, y0, x1 = 1180, BAR + 130, 1860
+    rowh = min(66, int((min(790, CARD_LIMIT) - y0 - 130) / max(1, len(steps))))
+    y1 = y0 + 90 + rowh * len(steps) + 30
+    d = _panel(im, x0, y0, x1, y1)
+    d.text((x0 + 50, y0 + 30), '지금 여기', font=font('ExtraBold', 40), fill=NAVY)
+    y = y0 + 100; cx = x0 + 74
+    d.line((cx, y + rowh / 2, cx, y + rowh * (len(steps) - 0.5)), fill=(210, 215, 225), width=6)
+    for i, t in enumerate(steps):
+        cy = y + rowh / 2
+        if i < now:
+            d.ellipse((cx - 16, cy - 16, cx + 16, cy + 16), fill=(*TEAL, 140))
+            d.line((cx - 8, cy, cx - 2, cy + 7, cx + 9, cy - 7), fill=WHITE, width=4)
+            col, f = (130, 140, 155), font('SemiBold', 32)
+        elif i == now:
+            d.rounded_rectangle((x0 + 36, y + 4, x1 - 30, y + rowh - 4), 18, fill=(*TEAL, 40))
+            d.ellipse((cx - 22, cy - 22, cx + 22, cy + 22), fill=(*TEAL, 255))
+            d.text((cx - 9 if i < 9 else cx - 17, cy - 19), str(i + 1), font=font('Black', 30), fill=WHITE)
+            col, f = NAVY, font('ExtraBold', 36)
+        else:
+            d.ellipse((cx - 14, cy - 14, cx + 14, cy + 14), outline=(180, 188, 200), width=4, fill=WHITE)
+            col, f = (95, 105, 120), font('Medium', 32)
+        d.text((cx + 46, cy - 22), t, font=f, fill=col)
+        y += rowh
+    return True
+
+def num_card(im, ch):
+    """큰 번호 카드: 순위·실수·신호 번호 + 제목 + 요점"""
+    x0, y0, x1 = 1120, BAR + 130, 1860
+    d0 = ImageDraw.Draw(im)
+    fn, ft, fb = font('Black', 96), font('ExtraBold', 44), font('SemiBold', 34)
+    tl = wrap(d0, ch.get('ct', ch['t']), ft, x1 - x0 - 100)
+    bl = [wrap(d0, b, fb, x1 - x0 - 150) for b in ch.get('b', [])]
+    bl = fit_bullets(bl, y0 + 150 + len(tl) * 56 + 36, 46)
+    h = 150 + len(tl) * 56 + 36 + sum(len(b) * 46 + 20 for b in bl) + 30
+    d = _panel(im, x0, y0, x1, y0 + h)
+    d.text((x0 + 50, y0 + 18), str(ch['num']), font=fn, fill=(*TEAL, 255))
+    y = y0 + 150
+    for l in tl: d.text((x0 + 54, y), l, font=ft, fill=NAVY); y += 56
+    y += 10; d.line((x0 + 54, y, x0 + 170, y), fill=(*TEAL, 255), width=5); y += 30
+    for b in bl:
+        d.ellipse((x0 + 58, y + 16, x0 + 72, y + 30), fill=(*TEAL, 255))
+        for l in b: d.text((x0 + 92, y), l, font=fb, fill=(40, 40, 50)); y += 46
+        y += 20
+    return True
+
 def card(im, title, bullets):
     x0, y0, x1 = 1120, BAR + 130, 1860
     d0 = ImageDraw.Draw(im)
     ft, fb = font('ExtraBold', 50), font('SemiBold', 36)
     tl = wrap(d0, title, ft, x1 - x0 - 100)
     bl = [wrap(d0, b, fb, x1 - x0 - 150) for b in bullets]
+    bl = fit_bullets(bl, y0 + 60 + len(tl) * 62 + 36)
     h = 60 + len(tl) * 62 + 36 + sum(len(b) * 48 + 20 for b in bl) + 40
     y1 = y0 + h
     s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
@@ -219,6 +287,22 @@ def card(im, title, bullets):
         for l in b:
             d.text((x0 + 92, y), l, font=fb, fill=(40, 40, 50)); y += 48
         y += 20
+
+CARD_LIMIT = H - BAR - 200  # 카드 아래끝 한계(자막 위). build 에서 대사마다 갱신
+
+def subtitle_top(text):
+    d = ImageDraw.Draw(Image.new('RGBA', (10, 10)))
+    n = len(wrap(d, text, font('Bold', 44), 1500))
+    return H - BAR - 26 - (n * 60 + 34) - 26
+
+def fit_bullets(bl, y_start, per_line=48, gap=20):
+    """카드가 자막과 겹치지 않도록 들어가는 요점만 남김"""
+    out, y = [], y_start
+    for b in bl:
+        hh = len(b) * per_line + gap
+        if y + hh > CARD_LIMIT - 40: break
+        out.append(b); y += hh
+    return out
 
 def subtitle(im, spk, text):
     d = ImageDraw.Draw(im)
@@ -322,6 +406,7 @@ def music(path, total):
 
 # ---------- 조립 ----------
 def build(v, out, wd):
+    global CARD_LIMIT
     os.makedirs(wd, exist_ok=True)
     set_format(v); set_cast(v)
     # 1) 대사 목록
@@ -383,6 +468,7 @@ def build(v, out, wd):
         last_spk = spk
         im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im); letterbox(dr); badge(dr); chapter_tag(dr, ci + 1, ch['t'])
+        CARD_LIMIT = subtitle_top(text)
         if not card_extra(im, ch): card(im, ch.get('ct', ch['t']), ch.get('b', []))
         subtitle(im, spk, text)
         name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
