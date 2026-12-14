@@ -7,6 +7,8 @@ import sys, os, json, asyncio, subprocess, wave, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 import edge_tts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lipsync
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = os.path.join(ROOT, 'assets')
@@ -456,12 +458,14 @@ def build(v, out, wd):
     audio = [('sil', INTRO)]
     last_spk, shot = None, 0
     t_now = INTRO; ch_times = []
+    ls_jobs = []  # 립싱크할 핵심 장면 (entries 번호, 카메라, 길이)
+    lc = 0  # 챕터 안 대사 순번
     for idx, (kind, ci, spk, text, mp) in enumerate(items):
         ch = v['chapters'][ci]
         if kind == 'chapter':
             chapter_overlay(ci + 1, ch['t'], ch.get('b', [])).save(f'{wd}/o_ch{ci:02d}.png')
             ch_times.append((t_now, ch['t'])); t_now += CH
-            add('city_blur', f'o_ch{ci:02d}.png', CH); audio.append(('sil', CH)); continue
+            add('city_blur', f'o_ch{ci:02d}.png', CH); audio.append(('sil', CH)); lc = 0; continue
         d = dur(mp) + GAP
         if spk != last_spk: shot = 0
         else: shot = (shot + 1) % 4
@@ -473,6 +477,9 @@ def build(v, out, wd):
         if not card_extra(im, ch): card(im, ch.get('ct', ch['t']), ch.get('b', []))
         subtitle(im, spk, text)
         name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
+        if spk in ('D', 'N') and (lc < 2 or (ci == 0 and lc < 4)) and d <= 30:
+            ls_jobs.append((len(entries), cam, d))
+        lc += 1
         add(cam, name, d); audio.append((mp, d)); t_now += d
     outro_overlay().save(f'{wd}/o_out.png'); add('city_blur', 'o_out.png', OUTRO); audio.append(('sil', OUTRO))
     total = sum(d for _, d in audio)
@@ -490,6 +497,21 @@ def build(v, out, wd):
     sh(f'ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/al.txt -c pcm_s16le {wd}/voice.wav')
     music(f'{wd}/music.wav', total)
 
+    # 3-2) 핵심 장면 립싱크: 얼굴이 크게 나오는 인트로·챕터 첫 대사만 입모양을 실제 발음에 맞춤
+    if lipsync.enabled() and ls_jobs:
+        lrng = random.Random(v['id'] + '-ls'); jobs = []
+        for ei, cam, d in ls_jobs:
+            ip = lrng.randrange(0, int((63.5 - d) * 2)) / 2
+            src = f'{wd}/lss_{ei:04d}.mp4'
+            sh(f"ffmpeg -y -loglevel error -ss {ip:.3f} -i {wd}/bgc_{cam}.mp4 -t {d:.3f} -c:v libx264 -preset veryfast -crf 18 -an {src}")
+            jobs.append((src, f'{wd}/w{ei:04d}.wav', f'{wd}/ls_{ei:04d}.mp4', d, BGW, BGH, FPS))
+        res = lipsync.run(jobs)
+        ok = 0
+        for (ei, cam, d), r in zip(ls_jobs, res):
+            if r:
+                bn, ov, dd = entries[ei]; entries[ei] = (f'LS{ei:04d}', ov, dd); ok += 1
+        print(f'lipsync {ok}/{len(ls_jobs)} 장면, {sum(d for _, _, d in ls_jobs):.0f}초', flush=True)
+
     # 4) 합성: 약 2분 단위 조각으로 나눠 렌더(클라우드에서 긴 작업이 끊기지 않게) -> 이어붙이기
     chunks, cur, acc = [], [], 0.0
     for e in entries:
@@ -504,6 +526,8 @@ def build(v, out, wd):
         bgl, ovl = [], []
         for bgname, ovpng, d in ch:
             left = d
+            if bgname.startswith('LS'):
+                bgl += [f"file 'ls_{bgname[2:]}.mp4'", 'inpoint 0', f'outpoint {d:.3f}']; left = 0
             while left > 1e-6:
                 seg = min(left, 60.0)
                 ip = rng.randrange(0, int((63.5 - seg) * 2)) / 2 if seg < 63 else 0
