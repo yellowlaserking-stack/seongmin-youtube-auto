@@ -22,9 +22,9 @@ jobs:
           import sys, json, requests; sys.path.insert(0, 'src')
           from upload import access_token
           t = access_token()
-          r = requests.get('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', headers={'Authorization': f'Bearer {t}'}).json()
+          r = requests.get('https://www.googleapis.com/youtube/v3/channels?part=snippet,status&mine=true', headers={'Authorization': f'Bearer {t}'}).json()
           if 'error' in r: print('ERROR', r['error'].get('code'), r['error'].get('message'))
-          for it in r.get('items', []): print('CHANNEL', it['id'], it['snippet']['title'])
+          for it in r.get('items', []): print('CHANNEL', it['id'], it['snippet']['title'], json.dumps(it.get('status', {})))
           if not r.get('items'): print('NO_CHANNEL_ITEMS')
           import os
           ids = os.environ.get('VIDEO_IDS', '').strip()
