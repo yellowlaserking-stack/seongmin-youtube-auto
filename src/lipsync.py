@@ -33,7 +33,8 @@ def used_today(prefix=None):
 
 
 def within_budget(jobs):
-    """오늘 남은 예산 안에 드는 장면만 앞에서부터 고름."""
+    """오늘 남은 예산 안에 드는 장면만 앞에서부터 고름. (무료 로컬은 제한 없음)"""
+    if LOCAL: return list(jobs)
     left = min(SEC_PER_DAY - used_today(), SEC_PER_MONTH - used_today(_today()[:7]))
     out = []
     for j in jobs:
@@ -43,14 +44,20 @@ def within_budget(jobs):
 
 
 def record(sec):
-    if sec <= 0: return
+    if sec <= 0 or LOCAL: return
     os.makedirs(USAGE_DIR, exist_ok=True)
     now = datetime.datetime.utcnow() + datetime.timedelta(hours=9)
     name = f"{now:%Y-%m-%d_%H%M%S}_{os.environ.get('GITHUB_RUN_ID', os.getpid())}.txt"
     open(os.path.join(USAGE_DIR, name), 'w').write(f'{sec:.1f}\n')
 
 
+LOCAL = os.environ.get('LIPSYNC_LOCAL') == '1'  # 무료 Wav2Lip(CPU). 결제 없음
+
+
 def enabled():
+    if LOCAL:
+        import w2l
+        return w2l.available()
     # 원장님 지시(12-15): 유료 립싱크 완전 중단. LIPSYNC_ON=1 을 직접 넣지 않는 한 절대 호출 안 함
     return os.environ.get('LIPSYNC_ON') == '1' and bool(os.environ.get('FAL_KEY'))
 
@@ -89,5 +96,20 @@ def _one(job):
 def run(jobs):
     """jobs 목록을 병렬로 처리. 결과는 jobs 순서대로 out 경로 또는 None."""
     if not jobs: return []
+    if LOCAL:  # 모델 한 번만 올려 차례로 처리 (CPU)
+        import w2l, time
+        res, t0 = [], time.time()
+        for k, (src, wav, out, d, w, h, fps) in enumerate(jobs):
+            raw = out + '.w2l.mp4'
+            r = w2l.sync(src, wav, raw, d, fps)
+            if r:
+                subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', raw, '-vf',
+                                f'scale={w}:{h}:flags=lanczos,fps={fps},tpad=stop_mode=clone:stop_duration=5,setsar=1',
+                                '-t', f'{d:.3f}', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+                                '-r', str(fps), '-g', '12', '-pix_fmt', 'yuv420p', out], check=True)
+                os.remove(raw); res.append(out)
+            else: res.append(None)
+            if k % 20 == 0: print(f'w2l {k + 1}/{len(jobs)} ({time.time() - t0:.0f}s)', flush=True)
+        return res
     with ThreadPoolExecutor(WORKERS) as ex:
         return list(ex.map(_one, jobs))
