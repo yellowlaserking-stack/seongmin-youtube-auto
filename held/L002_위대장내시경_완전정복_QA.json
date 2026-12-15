@@ -1148,16 +1148,8 @@
  "minutes": 30.2,
  "release_tag": "held-L002",
  "made_kst": "2026-12-15T08:07:08+09:00",
- "video_id": "cJ0mSxr_2oU",
- "url": "https://youtu.be/cJ0mSxr_2oU",
- "uploaded_kst": "2026-12-15T10:10:49+09:00",
- "yt_status": {
-  "uploadStatus": "uploaded",
-  "privacyStatus": "public",
-  "license": "youtube",
-  "embeddable": true,
-  "publicStatsViewable": true,
-  "madeForKids": false,
-  "selfDeclaredMadeForKids": false
+ "failed_upload": {
+  "video_id": "cJ0mSxr_2oU",
+  "reason": "15분 초과 영상 기능 미사용으로 처리 중단"
  }
 }
