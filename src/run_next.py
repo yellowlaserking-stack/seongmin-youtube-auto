@@ -13,6 +13,8 @@ today = now.strftime('%Y-%m-%d')
 MAX = int(os.environ.get('MAX_PER_DAY') or 10)
 MODE = os.environ.get('UPLOAD_MODE') or 'hold'
 DRY = os.environ.get('DRY_RUN') == '1'
+if os.path.exists(f'{ROOT}/PAUSE'):  # 목소리 등 결정 대기 중엔 제작·업로드 잠시 멈춤
+    print('PAUSE 파일이 있어 이번 실행은 건너뜀', flush=True); sys.exit(0)
 
 def summary(s):
     print(s, flush=True)

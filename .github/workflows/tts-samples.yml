@@ -2,6 +2,9 @@ name: 한국어 목소리 샘플 만들기
 
 on:
   workflow_dispatch:
+    inputs:
+      set:
+        default: 'young'
 
 permissions:
   contents: write
@@ -17,9 +20,10 @@ jobs:
       - run: pip install -q fal-client requests
       - env:
           FAL_KEY: ${{ secrets.FAL_KEY }}
+          SET: ${{ github.event.inputs.set }}
         run: python tools/tts_samples.py
       - run: |
           git config user.name "seongmin-bot"
           git config user.email "seongmin-bot@users.noreply.github.com"
-          git add -f samples/tts
+          git add -f samples/
           git diff --cached --quiet || (git commit -m "한국어 목소리 샘플" && git pull --rebase -q && git push)
