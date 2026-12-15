@@ -742,7 +742,19 @@
    ]
   }
  ],
- "chapters_desc": "0:00 시작\n0:08 오늘 다룰 내용\n1:26 누가, 언제 받나요?\n3:23 기본 검사 항목\n5:03 나이별로 추가되는 검사\n6:56 함께 받는 암검진\n8:51 검진 전날과 당일 준비\n10:52 결과지 읽기 ① 비만·혈압·혈당\n13:03 결과지 읽기 ② 콜레스테롤\n14:53 결과지 읽기 ③ 간·신장·빈혈\n16:53 결과를 받은 뒤 할 일\n18:38 오늘 내용 정리",
- "minutes": 20.0,
- "replace_video_id": "eDgKynMlhfA"
+ "chapters_desc": "0:00 시작\n0:08 오늘 다룰 내용\n1:24 누가, 언제 받나요?\n3:17 기본 검사 항목\n4:58 나이별로 추가되는 검사\n6:54 함께 받는 암검진\n8:52 검진 전날과 당일 준비\n10:55 결과지 읽기 ① 비만·혈압·혈당\n13:04 결과지 읽기 ② 콜레스테롤\n14:56 결과지 읽기 ③ 간·신장·빈혈\n16:58 결과를 받은 뒤 할 일\n18:43 오늘 내용 정리",
+ "minutes": 20.1,
+ "replace_video_id": "eDgKynMlhfA",
+ "video_id": "HvoMIr3UDlY",
+ "url": "https://youtu.be/HvoMIr3UDlY",
+ "uploaded_kst": "2026-12-15T19:56:16+09:00",
+ "yt_status": {
+  "uploadStatus": "uploaded",
+  "privacyStatus": "public",
+  "license": "youtube",
+  "embeddable": true,
+  "publicStatsViewable": true,
+  "madeForKids": false,
+  "selfDeclaredMadeForKids": false
+ }
 }
