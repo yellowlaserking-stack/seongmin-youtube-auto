@@ -141,6 +141,8 @@ def grade(im):
     a = a * (1 - 0.35 * np.clip(r - 0.55, 0, 1)[..., None])
     return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
 
+LS_ALL = os.environ.get('LIPSYNC_ALL') == '1'  # 1이면 모든 대사에 입모양 (핵심 장면 우선)
+LS_PER_VIDEO = float(os.environ.get('LIPSYNC_SEC_PER_VIDEO') or 0)  # 편당 립싱크 초 상한(0=없음)
 BGW, BGH = 2112, 1188  # 10% 크게 그려서 천천히 움직이게
 
 def make_bg(src, zoom=1.0, cx=0.5, cy=0.5, blur=0, dark=0.0):
@@ -504,8 +506,9 @@ def build(v, out, wd):
         if not card_extra(im, ch): card(im, ch.get('ct', ch['t']), ch.get('b', []))
         subtitle(im, spk, text)
         name = f'o{idx:04d}.png'; im.save(f'{wd}/{name}', compress_level=1)
-        if spk in ('D', 'N') and (lc < 2 or (ci == 0 and lc < 4)) and d <= 30:
-            ls_jobs.append((len(entries), cam, d))
+        if spk in ('D', 'N') and d <= 30:
+            key = lc < 2 or (ci == 0 and lc < 4)  # 챕터 첫 대사 = 핵심 장면
+            if key or LS_ALL: ls_jobs.append((len(entries), cam, d, 0 if key else 1))
         lc += 1
         add(cam, name, d); audio.append((mp, d)); t_now += d
     outro_overlay().save(f'{wd}/o_out.png'); add('city_blur', 'o_out.png', OUTRO); audio.append(('sil', OUTRO))
@@ -525,7 +528,14 @@ def build(v, out, wd):
     music(f'{wd}/music.wav', total)
 
     # 3-2) 핵심 장면 립싱크: 얼굴이 크게 나오는 인트로·챕터 첫 대사만 입모양을 실제 발음에 맞춤
-    ls_jobs = lipsync.within_budget(ls_jobs) if lipsync.enabled() else []
+    # 핵심 장면 먼저, 그다음 나머지 대사(앞에서부터). 편당 상한 LIPSYNC_SEC_PER_VIDEO
+    ls_jobs = [j[:3] for j in sorted(ls_jobs, key=lambda j: (j[3], j[0]))]
+    if LS_PER_VIDEO > 0:
+        cap, keep = LS_PER_VIDEO, []
+        for j in ls_jobs:
+            if j[2] <= cap: keep.append(j); cap -= j[2]
+        ls_jobs = keep
+    ls_jobs = sorted(lipsync.within_budget(ls_jobs), key=lambda j: j[0]) if lipsync.enabled() else []
     if ls_jobs:
         lrng = random.Random(v['id'] + '-ls'); jobs = []
         for ei, cam, d in ls_jobs:
