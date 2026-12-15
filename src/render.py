@@ -50,7 +50,7 @@ V_FEMALE2 = os.environ.get('V_FEMALE2', V_FEMALE)  # 여성 의사가 나올 때
 DOCTORS = [
     ('doctor.png',  V_MALE, '-3%'),
     ('doctor2.png', V_MALE, '-3%'),
-    ('doctor3.png', V_FEMALE2, '-3%'),  # 여성 의사
+    # doctor3(여성 의사)는 원장님 지시(12-15)로 목소리를 남2·여4 두 개로 고정해 출연 제외
     ('doctor4.png', V_MALE, '-3%'),
 ]
 NURSES = [(f'nurse{k}.png', V_FEMALE, '-2%') for k in ['', '2', '3', '4', '5', '6', '7']]
