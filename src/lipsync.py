@@ -11,7 +11,9 @@ WORKERS = int(os.environ.get('LIPSYNC_WORKERS', '6'))
 
 
 # 하루 립싱크 총 길이(초) 상한. 월 예산에 맞춰 조절 (기본 30초 ≈ 하루 인트로 1편)
-SEC_PER_DAY = float(os.environ.get('LIPSYNC_SEC_PER_DAY', '30'))
+SEC_PER_DAY = float(os.environ.get('LIPSYNC_SEC_PER_DAY', '360'))
+# 한 달 상한(초). 월 1,000달러 예산 기준(분당 약 5달러 가정) 3시간 = 약 900달러
+SEC_PER_MONTH = float(os.environ.get('LIPSYNC_SEC_PER_MONTH', '10800'))
 USAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lipsync_usage')
 # 실행마다 따로 파일을 남겨(날짜_시각.txt, 내용=초) 동시에 돈 작업끼리 충돌하지 않게 함
 
@@ -20,8 +22,8 @@ def _today():
     return (datetime.datetime.utcnow() + datetime.timedelta(hours=9)).strftime('%Y-%m-%d')
 
 
-def used_today():
-    t = _today(); tot = 0.0
+def used_today(prefix=None):
+    t = prefix or _today(); tot = 0.0
     if os.path.isdir(USAGE_DIR):
         for f in os.listdir(USAGE_DIR):
             if f.startswith(t):
@@ -32,7 +34,7 @@ def used_today():
 
 def within_budget(jobs):
     """오늘 남은 예산 안에 드는 장면만 앞에서부터 고름."""
-    left = SEC_PER_DAY - used_today()
+    left = min(SEC_PER_DAY - used_today(), SEC_PER_MONTH - used_today(_today()[:7]))
     out = []
     for j in jobs:
         if j[2] <= left: out.append(j); left -= j[2]
