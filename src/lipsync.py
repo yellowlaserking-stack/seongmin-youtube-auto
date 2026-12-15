@@ -12,21 +12,27 @@ WORKERS = int(os.environ.get('LIPSYNC_WORKERS', '6'))
 
 # 하루 립싱크 총 길이(초) 상한. 월 예산에 맞춰 조절 (기본 30초 ≈ 하루 인트로 1편)
 SEC_PER_DAY = float(os.environ.get('LIPSYNC_SEC_PER_DAY', '30'))
-USAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lipsync_usage.json')
+USAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lipsync_usage')
+# 실행마다 따로 파일을 남겨(날짜_시각.txt, 내용=초) 동시에 돈 작업끼리 충돌하지 않게 함
 
 
 def _today():
     return (datetime.datetime.utcnow() + datetime.timedelta(hours=9)).strftime('%Y-%m-%d')
 
 
-def _load():
-    try: return json.load(open(USAGE))
-    except Exception: return {}
+def used_today():
+    t = _today(); tot = 0.0
+    if os.path.isdir(USAGE_DIR):
+        for f in os.listdir(USAGE_DIR):
+            if f.startswith(t):
+                try: tot += float(open(os.path.join(USAGE_DIR, f)).read().strip() or 0)
+                except Exception: pass
+    return tot
 
 
 def within_budget(jobs):
     """오늘 남은 예산 안에 드는 장면만 앞에서부터 고름."""
-    left = SEC_PER_DAY - _load().get(_today(), 0)
+    left = SEC_PER_DAY - used_today()
     out = []
     for j in jobs:
         if j[2] <= left: out.append(j); left -= j[2]
@@ -35,10 +41,11 @@ def within_budget(jobs):
 
 
 def record(sec):
-    u = _load(); t = _today()
-    u = {k: v for k, v in u.items() if k >= (datetime.date.fromisoformat(t) - datetime.timedelta(days=40)).isoformat()}
-    u[t] = round(u.get(t, 0) + sec, 1)
-    json.dump(u, open(USAGE, 'w'), indent=1, sort_keys=True)
+    if sec <= 0: return
+    os.makedirs(USAGE_DIR, exist_ok=True)
+    now = datetime.datetime.utcnow() + datetime.timedelta(hours=9)
+    name = f"{now:%Y-%m-%d_%H%M%S}_{os.environ.get('GITHUB_RUN_ID', os.getpid())}.txt"
+    open(os.path.join(USAGE_DIR, name), 'w').write(f'{sec:.1f}\n')
 
 
 def enabled():

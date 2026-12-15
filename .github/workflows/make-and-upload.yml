@@ -52,7 +52,7 @@ jobs:
         run: |
           git config user.name "seongmin-bot"
           git config user.email "seongmin-bot@users.noreply.github.com"
-          touch lipsync_usage.json && git add -A queue done held lipsync_usage.json
+          mkdir -p lipsync_usage && git add -A queue done held lipsync_usage
           git diff --cached --quiet || (git commit -m "업로드 기록 $(TZ=Asia/Seoul date +%F_%H%M)" && git pull --rebase -q && git push)
       - name: 실패 시 영상 보관
         if: failure()
