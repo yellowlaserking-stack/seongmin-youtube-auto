@@ -1151,5 +1151,17 @@
  "failed_upload": {
   "video_id": "cJ0mSxr_2oU",
   "reason": "15분 초과 영상 기능 미사용으로 처리 중단"
+ },
+ "video_id": "aBhLDTS6ueo",
+ "url": "https://youtu.be/aBhLDTS6ueo",
+ "uploaded_kst": "2026-12-15T12:38:14+09:00",
+ "yt_status": {
+  "uploadStatus": "uploaded",
+  "privacyStatus": "public",
+  "license": "youtube",
+  "embeddable": true,
+  "publicStatsViewable": true,
+  "madeForKids": false,
+  "selfDeclaredMadeForKids": false
  }
 }
