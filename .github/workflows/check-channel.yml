@@ -2,6 +2,10 @@ name: 연결된 채널 확인
 
 on:
   workflow_dispatch:
+    inputs:
+      video_ids:
+        description: '상태를 볼 영상 ID (쉼표 구분, 선택)'
+        default: ''
 
 jobs:
   check:
@@ -11,6 +15,7 @@ jobs:
       - env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          VIDEO_IDS: ${{ github.event.inputs.video_ids }}
         run: |
           pip install -q requests
           python - <<'PY'
@@ -21,4 +26,11 @@ jobs:
           if 'error' in r: print('ERROR', r['error'].get('code'), r['error'].get('message'))
           for it in r.get('items', []): print('CHANNEL', it['id'], it['snippet']['title'])
           if not r.get('items'): print('NO_CHANNEL_ITEMS')
+          import os
+          ids = os.environ.get('VIDEO_IDS', '').strip()
+          if ids:
+              r = requests.get('https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails,snippet&id=' + ids, headers={'Authorization': f'Bearer {t}'}).json()
+              for it in r.get('items', []):
+                  print('VIDEO', it['id'], json.dumps(it['status'], ensure_ascii=False), it.get('processingDetails', {}).get('processingStatus'))
+              if not r.get('items'): print('NO_VIDEO_ITEMS', json.dumps(r)[:300])
           PY
