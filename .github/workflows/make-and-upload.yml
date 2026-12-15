@@ -48,10 +48,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
           V_MALE: 'mm:Korean_BraveYouth'
-          V_FEMALE: 'mm:Korean_FriendlyBigSister'
-          V_FEMALE2: 'mm:Korean_CalmLady'
-          LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '360' }}
-          LIPSYNC_SEC_PER_MONTH: ${{ vars.LIPSYNC_SEC_PER_MONTH || '10800' }}
+          V_FEMALE: 'mm:Korean_ChildhoodFriendGirl'
+          V_FEMALE2: 'mm:Korean_ChildhoodFriendGirl'
+          LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '4800' }}
+          LIPSYNC_MODEL: ${{ vars.LIPSYNC_MODEL || 'veed/lipsync' }}
+          LIPSYNC_ALL: '1'
+          LIPSYNC_SEC_PER_VIDEO: ${{ vars.LIPSYNC_SEC_PER_VIDEO || '480' }}
+          LIPSYNC_SEC_PER_MONTH: ${{ vars.LIPSYNC_SEC_PER_MONTH || '144000' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
         run: python src/run_next.py
       - name: 결과 기록 (queue -> done)
