@@ -29,15 +29,19 @@ jobs:
             https://huggingface.co/camenduru/Wav2Lip/resolve/main/face_detection/detection/sfd/s3fd.pth \
             https://www.adrianbulat.com/downloads/python-fan/s3fd-619a316812.pth
           nproc
-      - name: 시험 (11초 장면)
+      - name: 속도 시험
         run: |
           cd /tmp/w2l
           ffmpeg -y -loglevel error -i $GITHUB_WORKSPACE/samples/lipsync_voice.mp3 -ar 16000 -ac 1 /tmp/a.wav
+          S=$(date +%s); BOX=$(python $GITHUB_WORKSPACE/tools/w2l_firstbox.py $GITHUB_WORKSPACE/samples/lipsync_src.mp4 2>/dev/null | tail -1); E=$(date +%s); echo "BOX $BOX ($((E-S)) sec)"
           S=$(date +%s)
-          python inference.py --checkpoint_path checkpoints/wav2lip_gan.pth --face $GITHUB_WORKSPACE/samples/lipsync_src.mp4 --audio /tmp/a.wav --outfile /tmp/out.mp4 --pads 0 15 0 0 --face_det_batch_size 8 --wav2lip_batch_size 64 2>&1 | grep -v "it/s\]" | tail -20
-          E=$(date +%s); echo "ELAPSED $((E-S)) sec for 10.9 sec clip"
+          python inference.py --checkpoint_path checkpoints/wav2lip_gan.pth --face $GITHUB_WORKSPACE/samples/lipsync_src.mp4 --audio /tmp/a.wav --outfile /tmp/box.mp4 --box $BOX --wav2lip_batch_size 128 2>&1 | grep -v "it/s\]" | tail -3
+          E=$(date +%s); echo "ELAPSED_BOX $((E-S)) sec for 10.9 sec clip"
+          S=$(date +%s)
+          python inference.py --checkpoint_path checkpoints/wav2lip_gan.pth --face $GITHUB_WORKSPACE/samples/lipsync_src.mp4 --audio /tmp/a.wav --outfile /tmp/rf2.mp4 --pads 0 15 0 0 --resize_factor 2 --face_det_batch_size 16 --wav2lip_batch_size 128 2>&1 | grep -v "it/s\]" | tail -3
+          E=$(date +%s); echo "ELAPSED_RF2 $((E-S)) sec for 10.9 sec clip"
           mkdir -p $GITHUB_WORKSPACE/samples/lipsync_cmp
-          cp /tmp/out.mp4 "$GITHUB_WORKSPACE/samples/lipsync_cmp/5_wav2lip_무료.mp4"
+          cp /tmp/box.mp4 "$GITHUB_WORKSPACE/samples/lipsync_cmp/6_wav2lip_고정상자.mp4"
       - run: |
           git config user.name "seongmin-bot"
           git config user.email "seongmin-bot@users.noreply.github.com"
