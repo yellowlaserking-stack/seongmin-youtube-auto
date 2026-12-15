@@ -29,6 +29,8 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main  # 대기하다 시작해도 최신 대기열로 (같은 영상 두 번 만들기 방지)
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
