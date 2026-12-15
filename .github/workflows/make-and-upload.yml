@@ -12,6 +12,9 @@ on:
       upload_mode:
         description: 'hold(보관만) 또는 api(바로 업로드). 비우면 기본값'
         default: ''
+      lipsync_sec:
+        description: '이번 실행에 한해 하루 립싱크 상한(초). 비우면 기본값'
+        default: ''
 
 permissions:
   contents: write
@@ -44,7 +47,7 @@ jobs:
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'hold' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
-          LIPSYNC_SEC_PER_DAY: ${{ vars.LIPSYNC_SEC_PER_DAY || '30' }}
+          LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '30' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
         run: python src/run_next.py
       - name: 결과 기록 (queue -> done)

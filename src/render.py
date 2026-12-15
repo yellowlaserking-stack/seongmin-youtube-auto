@@ -517,6 +517,9 @@ def build(v, out, wd):
     # 4) 합성: 약 2분 단위 조각으로 나눠 렌더(클라우드에서 긴 작업이 끊기지 않게) -> 이어붙이기
     chunks, cur, acc = [], [], 0.0
     for e in entries:
+        if e[0].startswith('LS'):  # 립싱크 장면은 따로 한 조각으로 렌더(이어붙이기 타이밍 문제 방지)
+            if cur: chunks.append(cur); cur, acc = [], 0.0
+            chunks.append([e]); continue
         cur.append(e); acc += e[2]
         if acc >= 120: chunks.append(cur); cur, acc = [], 0.0
     if cur: chunks.append(cur)
@@ -542,7 +545,11 @@ def build(v, out, wd):
         flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin((t+{t0:.3f})/11)':y='54+48*sin((t+{t0:.3f})/7)',setsar=1[b];"
                f"[1:v]fps={FPS},format=rgba[o];[b][o]overlay=0:0:format=auto,format=yuv420p[vv]")
         part = f'{wd}/part{ci:02d}.mp4'
-        sh(f"ffmpeg -y -loglevel error -f concat -safe 0 -i {wd}/bg{ci:02d}.txt -f concat -safe 0 -i {wd}/ov{ci:02d}.txt "
+        if len(ch) == 1 and ch[0][0].startswith('LS'):
+            src_in = f"-i {wd}/ls_{ch[0][0][2:]}.mp4 -loop 1 -framerate {FPS} -i {wd}/{ch[0][1]}"
+        else:
+            src_in = f"-f concat -safe 0 -i {wd}/bg{ci:02d}.txt -f concat -safe 0 -i {wd}/ov{ci:02d}.txt"
+        sh(f"ffmpeg -y -loglevel error {src_in} "
            f"-filter_complex \"{flt}\" -map '[vv]' -frames:v {nfr} -c:v libx264 -preset {preset} -crf 23 -r {FPS} -g {FPS * 4} '{part}'")
         parts.append(f"file '{part}'")
         print(f'video {ci + 1}/{len(chunks)}', flush=True)
