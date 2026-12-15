@@ -47,6 +47,9 @@ jobs:
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'api' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
+          V_MALE: 'ko-KR-HyunsuMultilingualNeural'
+          V_FEMALE: 'ko-KR-SunHiNeural'
+          V_FEMALE2: 'ko-KR-SunHiNeural'
           LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '360' }}
           LIPSYNC_SEC_PER_MONTH: ${{ vars.LIPSYNC_SEC_PER_MONTH || '10800' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}

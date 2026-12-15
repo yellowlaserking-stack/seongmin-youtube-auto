@@ -42,21 +42,18 @@ FORMATS = {
     'musthave':  ('꼭 받아야 할 검사', (30, 130, 110), 'NO.'),
 }
 # 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 가상 인물(업로드 때 합성 콘텐츠로 표시).
+# 목소리: 'mm:보이스ID' 는 fal.ai MiniMax 한국어 원어민 고급 음성(FAL_KEY 필요), 그 외는 edge 무료 음성.
+# 외국인 억양이 나지 않게 모두 한국어 원어민 음성만 씀.
+V_MALE = os.environ.get('V_MALE', 'ko-KR-HyunsuMultilingualNeural')
+V_FEMALE = os.environ.get('V_FEMALE', 'ko-KR-SunHiNeural')
+V_FEMALE2 = os.environ.get('V_FEMALE2', V_FEMALE)  # 여성 의사가 나올 때 간호사와 겹치지 않게
 DOCTORS = [
-    ('doctor.png',  'en-AU-WilliamMultilingualNeural', '-6%'),
-    ('doctor2.png', 'en-US-AndrewMultilingualNeural', '-6%'),
-    ('doctor3.png', 'en-US-AvaMultilingualNeural', '-6%'),  # 여성 의사
-    ('doctor4.png', 'en-US-BrianMultilingualNeural', '-7%'),
+    ('doctor.png',  V_MALE, '-3%'),
+    ('doctor2.png', V_MALE, '-3%'),
+    ('doctor3.png', V_FEMALE2, '-3%'),  # 여성 의사
+    ('doctor4.png', V_MALE, '-3%'),
 ]
-NURSES = [
-    ('nurse.png',  'ko-KR-SunHiNeural', '-3%'),
-    ('nurse2.png', 'en-US-AvaMultilingualNeural', '-5%'),
-    ('nurse3.png', 'en-US-EmmaMultilingualNeural', '-5%'),
-    ('nurse4.png', 'ko-KR-SunHiNeural', '+0%'),
-    ('nurse5.png', 'ko-KR-SunHiNeural', '-3%'),
-    ('nurse6.png', 'en-US-EmmaMultilingualNeural', '-5%'),
-    ('nurse7.png', 'ko-KR-SunHiNeural', '-3%'),
-]
+NURSES = [(f'nurse{k}.png', V_FEMALE, '-2%') for k in ['', '2', '3', '4', '5', '6', '7']]
 def set_cast(v):
     docs = [d for d in DOCTORS if os.path.exists(os.path.join(A, d[0]))]
     nurs = [n for n in NURSES if os.path.exists(os.path.join(A, n[0]))]
@@ -65,9 +62,7 @@ def set_cast(v):
         seed = sum(int(c) for c in v['id'] if c.isdigit()) + len(v['id'])
     d = docs[seed % len(docs)]
     ni = (seed // len(docs) + seed) % len(nurs)
-    for k in range(len(nurs)):  # 의사와 같은 목소리는 피함
-        n = nurs[(ni + k) % len(nurs)]
-        if n[1] != d[1]: break
+    n = nurs[ni]
     SPK['D'].update(img=d[0], voice=d[1], rate=d[2]); SPK['N'].update(img=n[0], voice=n[1], rate=n[2])
     print('cast', d, n, flush=True)
 
@@ -87,6 +82,12 @@ async def _tts(text, spk, out, sem):
     async with sem:
         if os.path.exists(out) and os.path.getsize(out) > 1000: return
         s = SPK[spk]
+        if s['voice'].startswith('mm:'):
+            try:
+                await asyncio.to_thread(_minimax, text, s['voice'][3:], s['rate'], out); return
+            except Exception as e:
+                print('minimax 실패 -> 무료 음성', type(e).__name__, str(e)[:200], flush=True)
+                s = dict(s, voice=('ko-KR-SunHiNeural' if spk == 'N' or 'Lady' in s['voice'] or 'Woman' in s['voice'] or 'Sister' in s['voice'] else 'ko-KR-HyunsuMultilingualNeural'))
         for i in range(6):
             try:
                 c = edge_tts.Communicate(text, s['voice'], rate=s['rate'], pitch=s['pitch'], proxy=os.environ.get('HTTPS_PROXY'))
@@ -94,6 +95,20 @@ async def _tts(text, spk, out, sem):
             except Exception as e:
                 print('tts retry', i, e, flush=True); await asyncio.sleep(3 + i * 3)
         raise RuntimeError('tts failed: ' + text[:30])
+
+def _minimax(text, vid, rate, out):
+    import fal_client, requests
+    speed = round(1 + int(rate.rstrip('%')) / 100, 2)
+    for i in range(4):
+        try:
+            r = fal_client.subscribe(os.environ.get('TTS_MODEL', 'fal-ai/minimax/speech-02-hd'), arguments={
+                'text': text, 'language_boost': 'Korean', 'output_format': 'url',
+                'voice_setting': {'voice_id': vid, 'speed': speed, 'vol': 1.0, 'pitch': 0}})
+            data = requests.get(r['audio']['url'], timeout=120).content
+            open(out, 'wb').write(data); return
+        except Exception as e:
+            if i == 3: raise
+            print('minimax retry', i, str(e)[:120], flush=True); import time; time.sleep(3 + i * 3)
 
 async def tts_all(jobs):
     sem = asyncio.Semaphore(6)
