@@ -82,11 +82,13 @@ async def _tts(text, spk, out, sem):
     async with sem:
         if os.path.exists(out) and os.path.getsize(out) > 1000: return
         s = SPK[spk]
-        if s['voice'].startswith('mm:'):
+        if s['voice'].startswith('mm:') and not MM_FAILED:
             try:
                 await asyncio.to_thread(_minimax, text, s['voice'][3:], s['rate'], out); return
             except Exception as e:
                 print('minimax 실패 -> 무료 음성', type(e).__name__, str(e)[:200], flush=True)
+                MM_FAILED.append(1)
+        if s['voice'].startswith('mm:'):
                 s = dict(s, voice=('ko-KR-SunHiNeural' if spk == 'N' or 'Lady' in s['voice'] or 'Woman' in s['voice'] or 'Sister' in s['voice'] else 'ko-KR-HyunsuMultilingualNeural'))
         for i in range(6):
             try:
@@ -110,9 +112,17 @@ def _minimax(text, vid, rate, out):
             if i == 3: raise
             print('minimax retry', i, str(e)[:120], flush=True); import time; time.sleep(3 + i * 3)
 
+MM_FAILED = []  # fal 잔액 없음 등으로 MiniMax 가 한 번이라도 실패하면 이 영상은 전부 무료 음성으로
+
 async def tts_all(jobs):
     sem = asyncio.Semaphore(6)
     await asyncio.gather(*[_tts(t, s, o, sem) for t, s, o in jobs])
+    if MM_FAILED and any(SPK[s]['voice'].startswith('mm:') for _, s, _ in jobs):
+        # 목소리가 중간에 섞이지 않게 모든 대사를 무료 음성으로 다시 만듦
+        print('MiniMax 실패가 있어 이 영상 전체를 무료 음성(현수·선희)으로 다시 만듦', flush=True)
+        for _, _, o in jobs:
+            if os.path.exists(o): os.remove(o)
+        await asyncio.gather(*[_tts(t, s, o, sem) for t, s, o in jobs])
 
 # ---------- 그림 ----------
 def wrap(d, text, f, maxw):
