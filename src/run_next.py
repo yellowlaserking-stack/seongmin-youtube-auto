@@ -48,11 +48,15 @@ if MODE == 'api':
     if held:
         p = held[0]; v = json.load(open(p, encoding='utf-8')); tag = v['release_tag']
         os.makedirs('/tmp/h', exist_ok=True)
-        gh('release', 'download', tag, '-D', '/tmp/h', '--clobber')
+        try:
+            gh('release', 'download', tag, '-D', '/tmp/h', '--clobber')
+        except subprocess.CalledProcessError:  # 보관 영상이 없으면 대기열로 돌려 다시 만들게 함
+            os.replace(p, f'{ROOT}/queue/' + os.path.basename(p))
+            summary(f'{tag} 보관 영상 없음 -> 대기열로 되돌림'); sys.exit(0)
         mp4 = glob.glob('/tmp/h/*.mp4')[0]; jpg = (glob.glob('/tmp/h/*.jpg') or [None])[0]
         if DRY: summary('DRY_RUN: 보관 영상 업로드 생략'); sys.exit(0)
         do_upload(v, mp4, jpg, os.path.basename(p)); os.remove(p)
-        gh('release', 'delete', tag, '-y', '--cleanup-tag')
+        # 보관 영상은 지우지 않음: 유튜브 처리 실패 시 다시 올릴 수 있게
         sys.exit(0)
 else:
     if count_today('held', 'made_kst') >= MAX:
