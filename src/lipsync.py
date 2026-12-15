@@ -51,7 +51,8 @@ def record(sec):
 
 
 def enabled():
-    return bool(os.environ.get('FAL_KEY'))
+    # 원장님 지시(12-15): 유료 립싱크 완전 중단. LIPSYNC_ON=1 을 직접 넣지 않는 한 절대 호출 안 함
+    return os.environ.get('LIPSYNC_ON') == '1' and bool(os.environ.get('FAL_KEY'))
 
 
 def _one(job):
