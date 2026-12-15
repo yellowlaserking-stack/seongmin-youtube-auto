@@ -432,22 +432,33 @@ def build(v, out, wd):
     }
     for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')
     # 배경 클립(64초): 진행자 움직임 영상(assets/이름.mp4)이 있으면 그것을, 없으면 정지 사진을 씀
-    cams = {'D0': (SPK['D']['img'], 1.0, 0.5, 0.40), 'D1': (SPK['D']['img'], 1.3, 0.32, 0.28),
-            'N0': (SPK['N']['img'], 1.0, 0.5, 0.40), 'N1': (SPK['N']['img'], 1.3, 0.30, 0.28)}
+    # 진행자 카메라: assets/faces.json 의 얼굴 위치로 화면을 잡아 얼굴이 레터박스·카드에 가리지 않게 함
+    faces = json.load(open(os.path.join(A, 'faces.json'))) if os.path.exists(os.path.join(A, 'faces.json')) else {}
+    cams = {'D0': (SPK['D']['img'], 0.24), 'D1': (SPK['D']['img'], 0.32),
+            'N0': (SPK['N']['img'], 0.24), 'N1': (SPK['N']['img'], 0.32)}
     enc = f'-c:v libx264 -preset veryfast -crf 20 -r {FPS} -g 12 -pix_fmt yuv420p -an'
     for kname in bgs:
         clip = f'{wd}/bgc_{kname}.mp4'
         cam = cams.get(kname)
-        mv = os.path.join(A, os.path.splitext(cam[0])[0] + '.mp4') if cam else None
-        if mv and os.path.exists(mv):
-            _, zoom, cx, cy = cam; cy = cy * 0.7  # 영상은 16:9라 머리가 잘리지 않게 위쪽으로
-            vw, vh = [int(x) for x in subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', mv]).decode().strip().split(',')[:2]]
-            tw = vw / zoom; th = vh / zoom; tw = min(tw, th * BGW / BGH); th = tw * BGH / BGW
-            x0 = min(max(0, cx * vw - tw / 2), vw - tw); y0 = min(max(0, cy * vh - th / 2), vh - th)
-            sh(f"ffmpeg -y -loglevel error -i '{mv}' -filter_complex \"[0:v]fps={FPS},split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[pp]\" -map '[pp]' {enc} {wd}/pp_{kname}.mp4")
-            sh(f"ffmpeg -y -loglevel error -stream_loop 8 -i {wd}/pp_{kname}.mp4 -vf \"crop={int(tw)}:{int(th)}:{int(x0)}:{int(y0)},scale={BGW}:{BGH}:flags=lanczos,eq=contrast=1.08:saturation=0.92,vignette=PI/5\" -t 64 {enc} {clip}")
-        else:
+        if not cam:
             sh(f"ffmpeg -y -loglevel error -loop 1 -framerate {FPS} -i {wd}/bg_{kname}.png -t 64 {enc} -tune stillimage {clip}")
+            continue
+        img, fh_t = cam; stem = os.path.splitext(img)[0]
+        mv = os.path.join(A, stem + '.mp4'); is_v = os.path.exists(mv)
+        srcf = mv if is_v else os.path.join(A, img)
+        f = (faces.get(stem) or {}).get('mp4' if is_v else 'png') or [0.33, 0.28, 0.3]
+        vw, vh = [int(x) for x in subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', srcf]).decode().strip().split(',')[:2]]
+        sc = max(fh_t * BGH / (f[2] * vh), BGW / vw, BGH / vh)   # 얼굴 크기 맞추고 화면을 덮게
+        sw, shh = int(vw * sc) // 2 * 2, int(vh * sc) // 2 * 2
+        ox = int(min(0, max(BGW - sw, 0.33 * BGW - f[0] * sw)))  # 얼굴을 왼쪽 1/3 (오른쪽은 카드 자리)
+        oy = int(min(0.36 * BGH - f[1] * shh, BGH * 0.45))       # 얼굴 중심을 위에서 36% 지점에
+        oy = max(oy, BGH - shh)
+        inp = (f"-i '{mv}'" if is_v else f"-loop 1 -framerate {FPS} -i '{srcf}'")
+        pp = (f"[0:v]fps={FPS},split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[s0];" if is_v else f"[0:v]fps={FPS},trim=duration=8[s0];")
+        flt = (pp + f"[s0]split[f][g];[g]crop=iw*0.35:ih*0.5:iw*0.63:0,scale={BGW}:{BGH},boxblur=30:3,eq=brightness=-0.05[bk];"
+               f"[f]scale={sw}:{shh}:flags=lanczos[fg];[bk][fg]overlay={ox}:{oy},eq=contrast=1.08:saturation=0.92,vignette=PI/5,setsar=1[o]")
+        sh(f"ffmpeg -y -loglevel error {inp} -filter_complex \"{flt}\" -map '[o]' -t 16 {enc} {wd}/pp_{kname}.mp4")
+        sh(f"ffmpeg -y -loglevel error -stream_loop 4 -i {wd}/pp_{kname}.mp4 -t 64 -c copy {clip}")
     rng = random.Random(v['id'])
     entries = []
     def add(bgname, ovpng, d):
