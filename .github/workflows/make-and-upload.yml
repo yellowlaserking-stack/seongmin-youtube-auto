@@ -43,7 +43,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY || 'public' }}
-          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '3' }}
+          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '10' }}
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'api' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
