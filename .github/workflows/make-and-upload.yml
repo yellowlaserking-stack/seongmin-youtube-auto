@@ -43,17 +43,17 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY || 'public' }}
-          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '10' }}
+          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '3' }}
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'api' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
           V_MALE: 'mm:Korean_BraveYouth'
           V_FEMALE: 'mm:Korean_ChildhoodFriendGirl'
           V_FEMALE2: 'mm:Korean_ChildhoodFriendGirl'
-          LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '4800' }}
+          LIPSYNC_SEC_PER_DAY: ${{ github.event.inputs.lipsync_sec || vars.LIPSYNC_SEC_PER_DAY || '5000' }}
           LIPSYNC_MODEL: ${{ vars.LIPSYNC_MODEL || 'veed/lipsync' }}
           LIPSYNC_ALL: '1'
-          LIPSYNC_SEC_PER_VIDEO: ${{ vars.LIPSYNC_SEC_PER_VIDEO || '480' }}
+          LIPSYNC_SEC_PER_VIDEO: ${{ vars.LIPSYNC_SEC_PER_VIDEO || '0' }}
           LIPSYNC_SEC_PER_MONTH: ${{ vars.LIPSYNC_SEC_PER_MONTH || '144000' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
         run: python src/run_next.py
