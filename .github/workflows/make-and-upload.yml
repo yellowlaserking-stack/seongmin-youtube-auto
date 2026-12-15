@@ -65,7 +65,7 @@ jobs:
           V_FEMALE: 'mm:Korean_ChildhoodFriendGirl'
           V_FEMALE2: 'mm:Korean_ChildhoodFriendGirl'
           LIPSYNC_ON: '0'  # 유료 립싱크 완전 중단 (원장님 지시 12-15)
-          LIPSYNC_LOCAL: '0'  # 무료 Wav2Lip (시험 통과 후 1로)
+          LIPSYNC_LOCAL: '1'  # 무료 Wav2Lip 으로 모든 대사 입모양 (결제 없음)
           LIPSYNC_ALL: '1'
           W2L_CKPT: /tmp/w2l_ckpt/wav2lip_gan.pth
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
