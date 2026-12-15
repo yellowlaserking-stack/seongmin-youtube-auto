@@ -1312,7 +1312,6 @@
  "minutes": 31.4,
  "release_tag": "held-L003",
  "made_kst": "2026-12-15T09:41:36+09:00",
- "video_id": "oAVwmgVuBy8",
  "url": "https://youtu.be/oAVwmgVuBy8",
  "uploaded_kst": "2026-12-15T14:56:50+09:00",
  "yt_status": {
@@ -1323,5 +1322,6 @@
   "publicStatsViewable": true,
   "madeForKids": false,
   "selfDeclaredMadeForKids": false
- }
+ },
+ "replace_video_id": "oAVwmgVuBy8"
 }

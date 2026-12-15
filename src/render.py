@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = os.path.join(ROOT, 'assets')
 FONT_DIR = os.environ.get('FONT_DIR', os.path.join(ROOT, '.fonts/package/dist/public/static'))
 W, H, FPS = 1920, 1080, 24
-BAR = 110  # 영화 레터박스 높이
+BAR = 40  # 위아래 여백(검은 레터박스는 원장님 지시로 없앰 12-15)
 GAP = 0.45
 NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130, 230, 210)
 
@@ -156,8 +156,7 @@ def make_bg(src, zoom=1.0, cx=0.5, cy=0.5, blur=0, dark=0.0):
     return im
 
 def letterbox(d):
-    d.rectangle((0, 0, W, BAR), fill=(0, 0, 0, 255))
-    d.rectangle((0, H - BAR, W, H), fill=(0, 0, 0, 255))
+    return  # 위아래 검은 띠 없음 (원장님 지시 12-15)
 
 def badge(d):
     f2 = font('Bold', 26); t2 = '안산 성민의원 건강 채널'
@@ -468,9 +467,8 @@ def build(v, out, wd):
         sw, shh = int(vw * sc) // 2 * 2, int(vh * sc) // 2 * 2
         ox = int(min(0, max(BGW - sw, 0.33 * BGW - f[0] * sw)))  # 얼굴을 왼쪽 1/3 (오른쪽은 카드 자리)
         oy = int(min((0.27 if fh_t == 0 else 0.36) * BGH - f[1] * shh, BGH * 0.45))  # 얼굴 중심 높이(전신 컷은 더 위로)
-        # 머리끝(얼굴 상자 위로 약 0.35배 더)이 레터박스·화면 흔들림에 가리지 않게 위에서 22% 아래로
-        oy = int(max(oy, 0.22 * BGH - (f[1] - 0.85 * f[2]) * shh))
-        oy = max(oy, BGH - shh)
+        # 사진이 항상 화면 맨 위까지 덮게 함: 위쪽에 흐린 반투명 띠가 생기지 않게 (원장님 지시 12-15)
+        oy = int(min(0, max(oy, BGH - shh)))
         inp = (f"-i '{mv}'" if is_v else f"-loop 1 -framerate {FPS} -i '{srcf}'")
         pp = (f"[0:v]fps={FPS},split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[s0];" if is_v else f"[0:v]fps={FPS},trim=duration=8[s0];")
         flt = (pp + f"[s0]split[f][g];[g]crop=iw*0.35:ih*0.5:iw*0.63:0,scale={BGW}:{BGH},boxblur=30:3,eq=brightness=-0.05[bk];"
@@ -571,7 +569,7 @@ def build(v, out, wd):
         ovl += ovl[-2:-1]
         open(f'{wd}/bg{ci:02d}.txt', 'w').write('\n'.join(bgl) + '\n')
         open(f'{wd}/ov{ci:02d}.txt', 'w').write('\n'.join(ovl) + '\n')
-        flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin((t+{t0:.3f})/11)':y='54+48*sin((t+{t0:.3f})/7)',setsar=1[b];"
+        flt = (f"[0:v]fps={FPS},crop={W}:{H}:x='96+90*sin((t+{t0:.3f})/11)':y='12+10*sin((t+{t0:.3f})/7)',setsar=1[b];"
                f"[1:v]fps={FPS},format=rgba[o];[b][o]overlay=0:0:format=auto,format=yuv420p[vv]")
         part = f'{wd}/part{ci:02d}.mp4'
         if len(ch) == 1 and ch[0][0].startswith('LS'):
