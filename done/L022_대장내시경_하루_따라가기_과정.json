@@ -1231,5 +1231,18 @@
     "결과 듣기"
    ]
   }
- ]
+ ],
+ "chapters_desc": "0:00 시작\n0:08 오늘 따라갈 길\n3:07 예약과 상담\n6:15 사흘 전 식사\n9:12 전날 저녁 약\n12:05 당일 새벽 약\n14:56 병원 도착과 수면 마취\n17:52 검사 20분\n20:49 회복실\n23:39 용종을 뗀 뒤\n26:28 결과 듣기\n29:23 한눈에 다시 보기",
+ "minutes": 32.0,
+ "video_id": "IssRL5sUUmk",
+ "url": "https://youtu.be/IssRL5sUUmk",
+ "uploaded_kst": "2026-12-18T14:11:04+09:00",
+ "yt_status": {
+  "uploadStatus": "uploaded",
+  "privacyStatus": "public",
+  "license": "youtube",
+  "embeddable": true,
+  "publicStatsViewable": true,
+  "selfDeclaredMadeForKids": false
+ }
 }
