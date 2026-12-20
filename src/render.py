@@ -21,6 +21,7 @@ NAVY = (18, 52, 96); TEAL = (0, 150, 140); WHITE = (255, 255, 255); MINT = (130,
 SPK = {
     'D': {'name': '의사', 'img': 'doctor.png', 'voice': 'en-AU-WilliamMultilingualNeural', 'pitch': '+0Hz', 'rate': '-3%', 'color': (60, 140, 220)},
     'N': {'name': '간호사', 'img': 'nurse.png', 'voice': 'ko-KR-SunHiNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (235, 120, 150)},
+    'V': {'name': '내레이션', 'img': None, 'voice': os.environ.get('V_NARR', 'ko-KR-HyunsuMultilingualNeural'), 'pitch': os.environ.get('V_NARR_PITCH', '+0Hz'), 'rate': os.environ.get('V_NARR_RATE', '-4%'), 'color': (190, 150, 80)},
     'P': {'name': '사례 속 환자', 'img': None, 'voice': 'ko-KR-HyunsuMultilingualNeural', 'pitch': '+0Hz', 'rate': '+0%', 'color': (200, 150, 60)},
 }
 
@@ -40,6 +41,8 @@ FORMATS = {
     'ranking':   ('가성비 검사 순위', (200, 140, 20), 'RANK'),
     'mistakes':  ('흔한 실수 카운트다운', (190, 50, 110), 'MISTAKE'),
     'musthave':  ('꼭 받아야 할 검사', (30, 130, 110), 'NO.'),
+    # 원장님 12-20 요청: 보내주신 경제 다큐(역사 이야기로 풀어가는 1인 내레이션) 형식, 하루 1편
+    'doc':       ('역사로 읽는 건강검진', (196, 150, 70), 'CHAPTER'),
 }
 # 진행자 세트: 사진(assets/) + 목소리. 대본의 "cast" 번호 또는 id 로 돌려 씀. 모두 가상 인물(업로드 때 합성 콘텐츠로 표시).
 # 목소리: 'mm:보이스ID' 는 fal.ai MiniMax 한국어 원어민 고급 음성(FAL_KEY 필요), 그 외는 edge 무료 음성.
@@ -154,6 +157,16 @@ def grade(im):
 LS_ALL = os.environ.get('LIPSYNC_ALL') == '1'  # 1이면 모든 대사에 입모양 (핵심 장면 우선)
 LS_PER_VIDEO = float(os.environ.get('LIPSYNC_SEC_PER_VIDEO') or 0)  # 편당 립싱크 초 상한(0=없음)
 BGW, BGH = 2112, 1188  # 10% 크게 그려서 천천히 움직이게
+
+def make_doc_bg(zoom=1.0, cx=0.5, cy=0.5, seed=0):
+    """다큐 내레이션용 배경: 도시 사진을 빛바랜 세피아·필름 질감으로 (진행자 없음)"""
+    im = make_bg('city.png', zoom, cx, cy, blur=3, dark=0.35)
+    a = np.asarray(im).astype(np.float32) / 255
+    lum = a.mean(axis=2, keepdims=True)
+    a = lum * np.array([1.08, 0.94, 0.74]) * 0.85 + a * 0.15
+    rs = np.random.RandomState(seed)
+    a = a + rs.normal(0, 0.035, a.shape[:2])[..., None]
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
 
 def make_bg(src, zoom=1.0, cx=0.5, cy=0.5, blur=0, dark=0.0):
     im = Image.open(os.path.join(A, src)).convert('RGB')
@@ -344,8 +357,9 @@ def subtitle(im, spk, text):
     s = SPK[spk]
     fn = font('ExtraBold', 30)
     nw = d.textlength(s['name'], font=fn)
-    d.rounded_rectangle((180, y0 - 26, 180 + nw + 40, y0 + 20), 18, fill=(*s['color'], 255))
-    d.text((200, y0 - 20), s['name'], font=fn, fill=WHITE)
+    if spk != 'V':  # 다큐 내레이션은 이름표 없이
+        d.rounded_rectangle((180, y0 - 26, 180 + nw + 40, y0 + 20), 18, fill=(*s['color'], 255))
+        d.text((200, y0 - 20), s['name'], font=fn, fill=WHITE)
     y = y0 + 20
     for l in lines:
         w = d.textlength(l, font=f)
@@ -392,7 +406,25 @@ def outro_overlay():
     centered(d, '일반적인 건강 정보이며 개인의 진단이나 치료를 대신하지 않습니다.', f3, 806, (190, 205, 225))
     return im
 
+def thumbnail_doc(v, path):
+    im = make_doc_bg(1.2, 0.5, 0.5, 7).resize((1280, 720), Image.LANCZOS).convert('RGBA')
+    d = ImageDraw.Draw(im)
+    g = Image.new('RGBA', (1280, 720), (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+    for y in range(720): gd.line((0, y, 1280, y), fill=(0, 0, 0, int(80 + y / 720 * 140)))
+    im.alpha_composite(g); d = ImageDraw.Draw(im)
+    if v.get('thumb_year'):
+        d.text((50, 40), v['thumb_year'], font=font('Black', 150), fill=(*TEAL, 255))
+    f = font('Black', 80)
+    lines = wrap(d, v.get('thumb') or v['title'], f, 1180)[:3]
+    y = 690 - len(lines) * 96
+    for i, l in enumerate(lines):
+        for dx, dy in [(-3, 0), (3, 0), (0, -3), (0, 3)]:
+            d.text((50 + dx, y + dy), l, font=f, fill=(0, 0, 0))
+        d.text((50, y), l, font=f, fill=(255, 235, 90) if i == len(lines) - 1 else WHITE); y += 96
+    im.convert('RGB').save(path, quality=90)
+
 def thumbnail(v, path):
+    if v.get('format') == 'doc': return thumbnail_doc(v, path)
     bg = make_bg(SPK['N']['img'], 1.0).resize((1280, 720), Image.LANCZOS).convert('RGBA')
     dc = make_bg(SPK['D']['img'], 1.25, 0.33, 0.35).resize((1280, 720), Image.LANCZOS).convert('RGBA')
     im = Image.new('RGBA', (1280, 720))
@@ -454,6 +486,7 @@ def build(v, out, wd):
         'city_blur': make_bg('city.png', 1.1, blur=6, dark=0.35),
         'D0': make_bg(SPK['D']['img'], 1.0, 0.5, 0.40), 'D1': make_bg(SPK['D']['img'], 1.3, 0.32, 0.28),
         'N0': make_bg(SPK['N']['img'], 1.0, 0.5, 0.40), 'N1': make_bg(SPK['N']['img'], 1.3, 0.30, 0.28),
+        'V0': make_doc_bg(1.0, 0.5, 0.5, 1), 'V1': make_doc_bg(1.45, 0.3, 0.45, 2),
         'P0': make_bg('city.png', 1.2, 0.5, 0.5, blur=2, dark=0.25), 'P1': make_bg('city.png', 1.5, 0.35, 0.45, blur=3, dark=0.3),
     }
     for kname, im in bgs.items(): im.save(f'{wd}/bg_{kname}.png')

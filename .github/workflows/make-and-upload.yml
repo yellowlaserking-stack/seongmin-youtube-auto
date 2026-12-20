@@ -66,6 +66,7 @@ jobs:
           V_MALE: 'mm:Korean_BraveYouth'
           V_FEMALE: 'mm:Korean_ChildhoodFriendGirl'
           V_FEMALE2: 'mm:Korean_ChildhoodFriendGirl'
+          V_NARR: 'ko-KR-HyunsuMultilingualNeural'  # 다큐 내레이션(하루 1편) 목소리
           LIPSYNC_ON: '0'  # 유료 립싱크 완전 중단 (원장님 지시 12-15)
           LIPSYNC_LOCAL: '1'  # 무료 Wav2Lip 으로 모든 대사 입모양 (결제 없음)
           LIPSYNC_ALL: '1'
@@ -77,7 +78,7 @@ jobs:
         run: |
           git config user.name "seongmin-bot"
           git config user.email "seongmin-bot@users.noreply.github.com"
-          mkdir -p lipsync_usage && git add -A queue done held lipsync_usage
+          mkdir -p lipsync_usage && git add -A queue queue_doc done held lipsync_usage
           git diff --cached --quiet || (git commit -m "업로드 기록 $(TZ=Asia/Seoul date +%F_%H%M)" && git pull --rebase -q && git push)
       - name: 실패 시 영상 보관
         if: failure()

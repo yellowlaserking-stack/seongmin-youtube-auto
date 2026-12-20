@@ -65,6 +65,17 @@ else:
         summary(f'오늘 이미 {MAX}편 제작 -> 건너뜀'); sys.exit(0)
 
 q = sorted(glob.glob(f'{ROOT}/queue/*.json'))
+# 다큐 내레이션 형식(queue_doc/)은 하루 1편: 오늘 아직 안 올렸으면 먼저 (원장님 요청 12-20)
+def doc_today():
+    for p in glob.glob(f'{ROOT}/done/*.json'):
+        try:
+            x = json.load(open(p, encoding='utf-8'))
+            if x.get('format') == 'doc' and x.get('uploaded_kst', '').startswith(today): return True
+        except Exception: pass
+    return False
+qd = sorted(glob.glob(f'{ROOT}/queue_doc/*.json'))
+if qd and MODE == 'api' and not doc_today():
+    q = qd
 if not q:
     summary('대본 큐가 비어 있음 -> 건너뜀'); sys.exit(0)
 path = q[0]; name = os.path.basename(path)
