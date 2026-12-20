@@ -66,7 +66,10 @@ jobs:
           V_MALE: 'mm:Korean_BraveYouth'
           V_FEMALE: 'mm:Korean_ChildhoodFriendGirl'
           V_FEMALE2: 'mm:Korean_ChildhoodFriendGirl'
-          V_NARR: 'ko-KR-HyunsuMultilingualNeural'  # 다큐 내레이션(하루 1편) 목소리
+          # 다큐 내레이션(하루 1편) 목소리: 원장님이 보내신 영상의 차분한 여성 내레이션(음높이 약 190Hz)에 맞춤
+          V_NARR: 'ko-KR-SunHiNeural'
+          V_NARR_PITCH: '-20Hz'
+          V_NARR_RATE: '-6%'
           LIPSYNC_ON: '0'  # 유료 립싱크 완전 중단 (원장님 지시 12-15)
           LIPSYNC_LOCAL: '1'  # 무료 Wav2Lip 으로 모든 대사 입모양 (결제 없음)
           LIPSYNC_ALL: '1'
