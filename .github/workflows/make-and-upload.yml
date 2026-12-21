@@ -2,7 +2,7 @@ name: 영상 자동 제작·업로드
 
 on:
   schedule:
-    # 한국시간 07~24시 매시 + 새벽 1~2시 (하루 최대 20회, MAX_PER_DAY로 제한) — 원장님 12-22 '왜 다 못올리지'
+    # 매시 실행(멈춰도 다시 시작). 평소엔 끝날 때마다 다음 영상을 바로 이어서 만듦 — 원장님 12-22 '만들면 바로 다 올려, 앞으로도'
     - cron: '7 22,23,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 * * *'
   workflow_dispatch:
     inputs:
@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: make-and-upload
@@ -59,7 +60,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY || 'public' }}
-          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '20' }}
+          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '100' }}
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'api' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
@@ -83,6 +84,15 @@ jobs:
           git config user.email "seongmin-bot@users.noreply.github.com"
           mkdir -p lipsync_usage && git add -A queue queue_doc done held lipsync_usage
           git diff --cached --quiet || (git commit -m "업로드 기록 $(TZ=Asia/Seoul date +%F_%H%M)" && git pull --rebase -q && git push)
+      - name: 대기열이 남았으면 바로 다음 영상 제작 (원장님 12-22 "만들면 바로 다 올려")
+        if: success() && github.event.inputs.dry_run != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git pull -q --rebase || true
+          n=$(ls queue/*.json 2>/dev/null | wc -l)  # 다큐(queue_doc)는 하루 1편이라 예약 실행에서 처리
+          echo "남은 대본 $n"
+          if [ "$n" -gt 0 ]; then gh workflow run make-and-upload.yml --ref main && echo "다음 실행 예약"; fi
       - name: 실패 시 영상 보관
         if: failure()
         uses: actions/upload-artifact@v4
