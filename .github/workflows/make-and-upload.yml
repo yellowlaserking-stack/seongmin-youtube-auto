@@ -2,8 +2,8 @@ name: 영상 자동 제작·업로드
 
 on:
   schedule:
-    # 한국시간 07,09,11,13,15,17,19,21,22,23시 (하루 최대 10회, MAX_PER_DAY로 제한)
-    - cron: '0 22,0,2,4,6,8,10,12,13,14 * * *'
+    # 한국시간 07~24시 매시 + 새벽 1~2시 (하루 최대 20회, MAX_PER_DAY로 제한) — 원장님 12-22 '왜 다 못올리지'
+    - cron: '7 22,23,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -59,7 +59,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY || 'public' }}
-          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '10' }}
+          MAX_PER_DAY: ${{ vars.MAX_PER_DAY || '20' }}
           UPLOAD_MODE: ${{ github.event.inputs.upload_mode || vars.UPLOAD_MODE || 'api' }}
           GH_TOKEN: ${{ github.token }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
