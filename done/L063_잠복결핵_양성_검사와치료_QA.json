@@ -1327,5 +1327,18 @@
    ],
    "q": "오늘 내용을 한 번에 정리하면?"
   }
- ]
+ ],
+ "chapters_desc": "0:00 시작\n0:08 잠복결핵이 뭔가요\n2:48 남에게 옮기나요\n5:23 결핵으로 발병할 확률은\n7:53 어떤 검사로 알 수 있나요\n10:22 누가 검사를 받나요\n12:55 양성이 나오면 무엇부터\n15:19 치료를 꼭 해야 하나요\n17:33 약은 얼마나 먹나요\n19:58 부작용은 없나요\n22:37 임신 중이거나 아이라면\n24:53 치료비는 어떻게 되나요\n27:19 치료가 끝나면 다시 검사하나요\n29:25 결핵 예방을 위해 기억할 것\n31:36 오늘 정리와 인사",
+ "minutes": 33.8,
+ "video_id": "1fIbdb1SDds",
+ "url": "https://youtu.be/1fIbdb1SDds",
+ "uploaded_kst": "2026-12-22T12:29:45+09:00",
+ "yt_status": {
+  "uploadStatus": "uploaded",
+  "privacyStatus": "public",
+  "license": "youtube",
+  "embeddable": true,
+  "publicStatsViewable": true,
+  "selfDeclaredMadeForKids": false
+ }
 }
