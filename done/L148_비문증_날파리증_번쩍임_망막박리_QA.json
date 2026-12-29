@@ -883,5 +883,19 @@
    ],
    "q": "오늘 내용을 네 마디로 줄이면 어떻게 될까요?"
   }
- ]
+ ],
+ "chapters_desc": "0:00 시작\n0:08 이게 대체 뭔가요\n2:18 왜 생기나요\n4:22 스물여섯인데요\n6:27 언제 뛰어가야 하나요\n8:32 망막이 떨어진다는 말\n10:38 검사는 어떻게 하나요\n12:48 한 번 괜찮으면 끝인가요\n14:53 레이저가 무서워요\n16:53 수술을 하자고 해요\n18:57 당뇨가 있는데요\n21:04 번쩍임이 지그재그로 보여요\n23:09 없애는 약이 있다던데\n25:12 신경이 쓰여 미치겠어요\n27:19 운동해도 되나요\n29:21 집에서 해 보는 1분 점검\n31:23 하늘을 다시 올려다보며",
+ "minutes": 33.5,
+ "video_id": "4kFoTclxpfY",
+ "url": "https://youtu.be/4kFoTclxpfY",
+ "uploaded_kst": "2026-12-30T07:23:17+09:00",
+ "yt_status": {
+  "uploadStatus": "uploaded",
+  "privacyStatus": "public",
+  "license": "youtube",
+  "embeddable": true,
+  "publicStatsViewable": true,
+  "madeForKids": false,
+  "selfDeclaredMadeForKids": false
+ }
 }
